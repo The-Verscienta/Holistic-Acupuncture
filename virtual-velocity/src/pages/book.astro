@@ -4,7 +4,8 @@ import Container from '../components/Container.astro';
 import Card from '../components/Card.astro';
 import Button from '../components/Button.astro';
 import FirstVisitSteps from '../components/FirstVisitSteps.astro';
-import { JANE_BOOKING_URL, CONTACT, NEW_PATIENT_SPECIAL } from '../lib/config';
+import SpecialValue from '../components/SpecialValue.astro';
+import { JANE_BOOKING_URL, CONTACT } from '../lib/config';
 ---
 
 <BaseLayout
@@ -44,7 +45,7 @@ import { JANE_BOOKING_URL, CONTACT, NEW_PATIENT_SPECIAL } from '../lib/config';
           <ul class="space-y-3 text-gray-700 text-sm max-w-md mx-auto">
             <li class="flex items-start gap-3">
               <svg class="w-5 h-5 text-sage-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-              <span>New patient? Your first visit includes a comprehensive assessment plus your first treatment for just <strong>${NEW_PATIENT_SPECIAL.price}</strong> (a ${NEW_PATIENT_SPECIAL.savings} savings).</span>
+              <span>New patient? Your first visit includes a comprehensive assessment plus your first treatment for just <strong>$<SpecialValue field="price" /></strong> (a $<SpecialValue field="savings" /> savings).</span>
             </li>
             <li class="flex items-start gap-3">
               <svg class="w-5 h-5 text-sage-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
