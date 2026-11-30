@@ -14,9 +14,10 @@ mirroring the pattern established by
 | Path | Purpose |
 | --- | --- |
 | `projects/acupuncture/` | The acupuncture subproject: `Acupuncture.Catalog` Ash domain (condition, team member, testimonial, faq), the one-time Sanity import scripts. Extracted from kiln_cms (originally landed there in kiln_cms#439/#441; previously built in-tree via kiln_cms's `PROJECT=acupuncture`/`PROJECT=example` build arg until kiln_cms#1230 renamed that in-tree demo away from the business it was actually serving). |
-| `config/project.exs` | Registers `Acupuncture.Catalog` in `ash_domains`/`content_domains`. Upstream's `config/config.exs` imports it (when present) as its final step, so the domain is wired into the admin, importer, GraphQL and JSON:API surfaces with zero core edits. |
+| `projects/rankscore/` | The RankScore import plugin, copied from kiln_cms. See [RankScore import](#rankscore-import). |
+| `config/project.exs` | Registers `Acupuncture.Catalog` and `Rankscore.Imports` in `ash_domains`/`content_domains`, and the plugins in `:plugins`. Upstream's `config/config.exs` imports it (when present) as its final step, so the catalog is wired into the admin, importer, GraphQL and JSON:API surfaces with zero core edits. |
 | `config/project_deps.exs`, `config/project.lock` | The overlay's own Mix dependencies (kiln_cms #1967): currently [`kiln_cloudflare_images`](https://github.com/The-Verscienta/kiln_cloudflare_images), which sends new image uploads to Cloudflare Images. While `project_deps.exs` exists Mix locks into `project.lock` (core `mix.lock` + our deps) instead of `mix.lock`. See [Cloudflare Images](#cloudflare-images). |
-| `priv/repo/migrations/`, `priv/resource_snapshots/` | Ash migrations + snapshots for the four acupuncture content types. Kept downstream so upstream kiln_cms ships zero acupuncture schema; overlaid onto upstream's `priv/` at build time. |
+| `priv/repo/migrations/`, `priv/resource_snapshots/` | Ash migrations + snapshots for the four acupuncture content types and RankScore's two tables. Kept downstream so upstream kiln_cms's own `priv/` has none of it; overlaid onto upstream's `priv/` at build time. |
 | `priv/repo/acupuncture_field_definitions.exs`, `priv/repo/acupuncture_import.exs` | The one-time Sanity migration — see [`projects/acupuncture/README.md`](projects/acupuncture/README.md). |
 | `Dockerfile` | Multi-stage release build: upstream sources + overlay. Mirrors upstream's own Dockerfile (same builder args, libvips runtime). Defaults to upstream's lean tree (`KILN_ML` unset); CI builds with `KILN_ML=1` for semantic search — see [Semantic search](#semantic-search). |
 
@@ -101,6 +102,60 @@ bin/kiln_cms rpc 'IO.inspect(KilnCMS.Media.Adoption.run(KilnCMS.Accounts.default
 Images uploaded before the backend was configured stay on local disk; re-upload
 one to move it.
 
+## RankScore import
+
+Imports new [RankScore](https://rankscore.co) articles as posts, checking every
+15 minutes. The plugin's [README](projects/rankscore/README.md) covers how it
+behaves and every setting. It does nothing until `RANKSCORE_API_KEY` is set.
+
+`projects/rankscore/` is an unmodified copy of `projects/rankscore/` in
+kiln_cms at `79dd9ed97` (kiln_cms#3536, kiln_cms#3540), without `project.exs`
+and with its `priv/` merged into ours. It is newer than the pinned upstream
+(v1.13.0 doesn't include it), and was tested against that pin. Because it's a
+copy, moving the pin doesn't update it: see
+[Bumping the pinned upstream](#bumping-the-pinned-upstream).
+
+**To turn it on**, once an image that includes it is deployed:
+
+1. In Kiln, create a user that is used for nothing else, with the **editor**
+   role on this site. Posts are created as this user. Publishing needs an
+   **admin**, unless the site lets editors publish. The site's byline comes
+   from the post's `author_name` field instead, which the import leaves empty.
+2. In RankScore, create an API key: **Integrations → API → Manage → Generate
+   API key**. It is shown once.
+3. Find the site's slug and the user's id:
+
+   ```bash
+   bin/kiln_cms rpc 'IO.inspect(KilnCMS.Accounts.default_org().slug)'
+   bin/kiln_cms rpc 'IO.inspect(KilnCMS.Accounts.get_user_by_email!("SERVICE_ACCOUNT_EMAIL", authorize?: false).id)'
+   ```
+
+4. Set these on the Coolify service as runtime variables (untick "Available at
+   Buildtime"), then restart:
+
+   | Variable | |
+   | --- | --- |
+   | `RANKSCORE_API_KEY` | The key from step 2 |
+   | `RANKSCORE_SITE` | The slug from step 3 |
+   | `RANKSCORE_ACTOR_ID` | The id from step 3 |
+
+Leave `RANKSCORE_PUBLISH` unset until you have checked a draft (the plugin's
+README lists what to check). A published import goes live on the site like any
+other post. The first sync records the articles RankScore already has and
+imports none of them. If a setting is missing or wrong, the log says
+`RankScore import is off:` and why.
+
+Body images keep their original addresses, and Kiln's Content Security Policy
+(CSP) blocks image hosts it doesn't know. In the editor and preview they show
+as broken even when they work on the site, whose blog pages send no CSP. To
+see them in Kiln, set `CSP_IMG_SRC` to the Cloudflare host plus theirs. It
+**replaces** the default, so keep the first one:
+`https://imagedelivery.net https://IMAGE_HOST`.
+
+When you check a draft, also compare its images with the article in RankScore.
+v1.13.0 drops a body image that shares its paragraph with text or with another
+image. Upstream's fix (#2771) came after v1.13.0.
+
 ## Semantic search
 
 Enabled (`semantic: true` in `config/project.exs`) for the editor's
@@ -173,7 +228,7 @@ upstream's `CHANGELOG.md` (or the GitHub release) first.
      `mix deps.get` in the builder stage and `docker cp` it out); it must be
      the new core `mix.lock` plus only our `project_deps.exs` entries.
    - `config/project.exs` — re-sync the `ash_domains` list with upstream
-     `config/config.exs` (ours must be *core list + `Acupuncture.Catalog`*).
+     `config/config.exs` (ours must be *core list + `Acupuncture.Catalog` + `Rankscore.Imports`*).
      `:plugins` and `:content_domains` replace the core list the same way.
    - `Dockerfile` — diff the builder and runtime stages against
      `upstream/Dockerfile` for changed build steps; the ARG pins (Elixir, OTP,
@@ -181,6 +236,12 @@ upstream's `CHANGELOG.md` (or the GitHub release) first.
    - `projects/acupuncture/` — act on every **Breaking** entry too, not just
      the upgrade notes (1.0 removed the `published?:` option on
      `use KilnCMS.CMS.Content`; an unknown option warns now and errors in 2.0).
+   - `projects/rankscore/` — diff it against `upstream/projects/rankscore/`
+     (leaving out `project.exs` and `priv/`) and copy any changes. Copy any new
+     migrations and snapshots from its `priv/` into `priv/` here, with their
+     original names. Also check the two core APIs its README lists under
+     "Upgrading Kiln". Update the commit noted in
+     [RankScore import](#rankscore-import).
 3. Regenerate the overlay's schema. A core minor may add columns to *our*
    tables (the `KilnCMS.CMS.Content` macro contributes attributes to every
    overlay resource, and the core's codegen can't see our `priv/`) — this is
@@ -195,7 +256,7 @@ upstream's `CHANGELOG.md` (or the GitHub release) first.
    ```
 
    Copy the new migration and snapshot files back into `kiln/priv/`. Only the
-   acupuncture tables should appear — a core table in the diff means
+   acupuncture and `rankscore_*` tables should appear — a core table in the diff means
    `ash_domains` drifted (step 2).
 4. Commit the submodule pointer together with the re-sync and the new
    migration in one commit; `deploy-kiln.yml` builds it on merge.
