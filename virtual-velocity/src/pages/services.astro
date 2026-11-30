@@ -5,7 +5,7 @@ import Card from '../components/Card.astro';
 import Button from '../components/Button.astro';
 import Badge from '../components/Badge.astro';
 import CloudflareImage from '../components/CloudflareImage.astro';
-import { BOOK_PATH, CONTACT, NEW_PATIENT_SPECIAL, REVIEW_STATS, GOOGLE_REVIEWS_URL } from '../lib/config';
+import { BOOK_PATH, CONTACT, REVIEW_STATS, GOOGLE_REVIEWS_URL } from '../lib/config';
 import { getRandomTestimonials } from '../lib/kilnQueries';
 import { NEW_PATIENT_FAQS } from '../data/newPatientFaqs';
 import TestimonialCard from '../components/TestimonialCard.astro';
@@ -15,6 +15,10 @@ import SectionHeader from '../components/SectionHeader.astro';
 import CTASection from '../components/CTASection.astro';
 import FeatureCard from '../components/FeatureCard.astro';
 import NewPatientSpecial from '../components/NewPatientSpecial.astro';
+import SpecialValue from '../components/SpecialValue.astro';
+import { getSpecial } from '../lib/special';
+
+const special = getSpecial();
 
 const services = [
   {
@@ -110,9 +114,10 @@ const packages = [
     name: 'New Patient Special',
     description: 'Perfect for first-time patients wanting to experience acupuncture.',
     sessions: 'Initial visit',
-    price: 59,
-    originalPrice: 350,
-    savings: 291,
+    isSpecial: true, // prices render through SpecialValue
+    price: special.price,
+    originalPrice: special.regularPrice,
+    savings: special.savings,
     highlight: true,
     features: [
       'Full initial consultation',
@@ -171,7 +176,8 @@ const testimonials = await getRandomTestimonials(3);
 const startGuide = [
   {
     who: "I'm new to the clinic",
-    pick: `New Patient Special — $${NEW_PATIENT_SPECIAL.price}`,
+    pick: 'New Patient Special',
+    isSpecial: true, // price is appended through SpecialValue
     why: 'Full consultation plus your first treatment, at a reduced first-visit price.',
     href: '#new-patient-special',
     icon: 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z',
@@ -259,7 +265,7 @@ const startGuide = [
             </span>
             <span class="flex flex-col">
               <span class="text-sm text-gray-500 mb-1">{option.who}</span>
-              <span class="font-heading font-semibold text-charcoal group-hover:text-sage-700 mb-1">{option.pick}</span>
+              <span class="font-heading font-semibold text-charcoal group-hover:text-sage-700 mb-1">{option.pick}{option.isSpecial && <Fragment> — $<SpecialValue field="price" /></Fragment>}</span>
               <span class="text-sm text-gray-600 mb-2">{option.why}</span>
               <span class="text-sm font-medium text-sage-700 inline-flex items-center gap-1">
                 See details
@@ -406,14 +412,14 @@ const startGuide = [
               <p class="text-sm text-gray-500 mb-4">{pkg.sessions}</p>
 
               <div class="mb-2">
-                <span class="text-4xl font-heading font-bold text-sage-700">${pkg.price}</span>
+                <span class="text-4xl font-heading font-bold text-sage-700">${pkg.isSpecial ? <SpecialValue field="price" /> : pkg.price}</span>
                 {pkg.originalPrice > pkg.price && (
                   <span class="text-lg text-gray-400 line-through ml-2">${pkg.originalPrice}</span>
                 )}
               </div>
 
               {pkg.savings > 0 && (
-                <Badge variant="success" size="sm">Save ${pkg.savings}</Badge>
+                <Badge variant="success" size="sm"><span>Save ${pkg.isSpecial ? <SpecialValue field="savings" /> : pkg.savings}</span></Badge>
               )}
             </div>
 
