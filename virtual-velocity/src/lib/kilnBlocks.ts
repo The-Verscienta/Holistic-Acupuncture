@@ -15,6 +15,7 @@ import { escapeHtml, safeHref, safeImageSrc } from './sanitize';
 type Block = Record<string, any>;
 
 const P_CLASS = 'text-gray-700 leading-relaxed mb-6';
+const HR_HTML = '<hr class="my-10 border-gray-200" />';
 
 function renderSpan(child: any, markDefs: any[]): string {
   let text = escapeHtml(child.text || '');
@@ -69,6 +70,44 @@ function renderPtBlock(block: Block): string {
   }
 }
 
+function tableRows(table: Block): Block[][] {
+  return (Array.isArray(table.rows) ? table.rows : []).map((row: any) =>
+    Array.isArray(row?.cells) ? row.cells.filter(Boolean) : []
+  );
+}
+
+/**
+ * Render a Portable Text `table` item. As in Kiln's own renderer, a first row
+ * made only of header cells becomes the <thead>, and header cells in later
+ * rows are row headers.
+ */
+function renderTable(table: Block): string {
+  const rows = tableRows(table);
+  if (!rows.length) return '';
+
+  const renderRow = (cells: Block[], scope: 'col' | 'row') =>
+    `<tr>${cells
+      .map((cell) => {
+        const content = (cell.children || [])
+          .map((child: any) => renderSpan(child, cell.markDefs || []))
+          .join('')
+          .replace(/\n/g, '<br />');
+        const spans = ['colspan', 'rowspan']
+          .filter((name) => Number.isInteger(cell[name]) && cell[name] > 1)
+          .map((name) => ` ${name}="${cell[name]}"`)
+          .join('');
+        return cell.header
+          ? `<th scope="${scope}"${spans} class="border border-gray-200 bg-gray-50 px-4 py-2 font-semibold text-charcoal">${content}</th>`
+          : `<td${spans} class="border border-gray-200 px-4 py-2 text-gray-700 align-top">${content}</td>`;
+      })
+      .join('')}</tr>`;
+
+  const hasHead = rows[0].length > 0 && rows[0].every((cell) => cell.header);
+  const head = hasHead ? `<thead>${renderRow(rows[0], 'col')}</thead>` : '';
+  const body = (hasHead ? rows.slice(1) : rows).map((cells) => renderRow(cells, 'row')).join('');
+  return `<div class="my-8 overflow-x-auto"><table class="w-full border-collapse text-left">${head}<tbody>${body}</tbody></table></div>`;
+}
+
 /** Render a Portable Text array (a rich_text block's `body`) to HTML. */
 export function renderPortableText(body: Block[]): string {
   const html: string[] = [];
@@ -88,6 +127,11 @@ export function renderPortableText(body: Block[]): string {
   };
 
   for (const block of body || []) {
+    if (block._type === 'table' || block._type === 'hr') {
+      flushList();
+      html.push(block._type === 'table' ? renderTable(block) : HR_HTML);
+      continue;
+    }
     if (block._type !== 'block') continue;
     if (block.listItem) {
       const content = (block.children || [])
@@ -152,7 +196,7 @@ export function renderBlocks(blocks: Block[]): string {
           return `<blockquote class="border-l-4 border-sage-500 pl-6 py-2 my-6 italic text-gray-700">${escapeHtml(block.text || '')}${citation}</blockquote>`;
         }
         case 'divider':
-          return '<hr class="my-10 border-gray-200" />';
+          return HR_HTML;
         case 'embed': {
           const href = safeHref(block.url);
           return href
@@ -166,13 +210,23 @@ export function renderBlocks(blocks: Block[]): string {
     .join('');
 }
 
+function spanText(block: Block): string {
+  return (block.children || []).map((c: any) => c.text || '').join('');
+}
+
 /** Plain text of a block tree — for FAQ answers, meta descriptions, read time. */
 export function blocksToPlainText(blocks: Block[]): string {
   return (blocks || [])
     .map((block) => {
       if (block._type === 'rich_text' && Array.isArray(block.body)) {
         return block.body
-          .map((pt: Block) => (pt.children || []).map((c: any) => c.text || '').join(''))
+          .map((pt: Block) =>
+            pt._type === 'table'
+              ? tableRows(pt)
+                  .map((cells) => cells.map((cell) => spanText(cell)).join(' '))
+                  .join('\n')
+              : spanText(pt)
+          )
           .join('\n\n');
       }
       if (block._type === 'heading') return block.text || '';
