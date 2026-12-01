@@ -9,6 +9,7 @@ export default defineConfig({
   site: 'https://holisticacupuncture.net',
   integrations: [
     sitemap({
+      filter: (page) => !/^\/unavailable\/?$/.test(new URL(page).pathname),
       // Blog posts are SSR; their prerendered shadow copies (see
       // src/pages/search-index/blog/[slug].astro) stand in at the real URL.
       serialize(item) {
@@ -78,6 +79,8 @@ export default defineConfig({
   session: false,
   vite: {
     plugins: [tailwindcss()],
+    // Timestamps the Kiln snapshot (src/pages/kiln-snapshot/).
+    define: { 'import.meta.env.BUILD_STARTED_AT': String(Date.now()) },
     build: {
       // Enable CSS code splitting for better caching
       cssCodeSplit: true,

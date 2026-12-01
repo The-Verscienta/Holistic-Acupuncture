@@ -1,6 +1,6 @@
 ---
 import BlogPostPage from '../../components/BlogPostPage.astro';
-import { getBlogPostBySlug, getRelatedBlogPosts } from '../../lib/kilnQueries';
+import { getLiveBlogPost, KilnUnavailableError } from '../../lib/kilnLive';
 
 // Rendered on demand so a post works the moment it is published in Kiln: the
 // /blog index is SSR, so a prerendered post page would 404 from publish until
@@ -8,14 +8,19 @@ import { getBlogPostBySlug, getRelatedBlogPosts } from '../../lib/kilnQueries';
 // the prerendered shadow copy in src/pages/search-index/blog/[slug].astro.
 export const prerender = false;
 
-const slug = Astro.params.slug!;
-
-const post = await getBlogPostBySlug(slug);
-if (!post) {
+let result: Awaited<ReturnType<typeof getLiveBlogPost>>;
+try {
+  result = await getLiveBlogPost(Astro.params.slug!);
+} catch (err) {
+  // Kiln is down and this post has no saved copy
+  if (err instanceof KilnUnavailableError) return Astro.rewrite('/unavailable');
+  throw err;
+}
+if (!result) {
   // Empty 404 response makes Astro serve the prerendered 404 page
   return new Response(null, { status: 404 });
 }
-const relatedPosts = await getRelatedBlogPosts(slug, post.category, 3);
+const { post, relatedPosts } = result;
 ---
 
 <BlogPostPage post={post} relatedPosts={relatedPosts} />
