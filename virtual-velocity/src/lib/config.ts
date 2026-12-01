@@ -6,11 +6,14 @@
 
 import { PUBLIC_JANE_BOOKING_URL, PUBLIC_APP_URL } from 'astro:env/client';
 
-// Jane App booking URL (PUBLIC_JANE_BOOKING_URL; default set in astro.config.mjs)
-export const JANE_BOOKING_URL = PUBLIC_JANE_BOOKING_URL;
+// Opens Jane with "Initial Evaluation/First Visit" already selected. Only new
+// patients book online; returning patients call. The IDs come from Jane: if that
+// treatment is recreated there, select it on the booking site and copy the new
+// path from the address bar. Base URL: PUBLIC_JANE_BOOKING_URL (astro.config.mjs).
+export const JANE_FIRST_VISIT_URL = new URL('/#/staff_member/1/treatment/2', PUBLIC_JANE_BOOKING_URL).href;
 
 // Internal booking interstitial. All in-site "Book" CTAs point here; the /book
-// page itself is the only place that links out to JANE_BOOKING_URL (new tab).
+// page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab).
 export const BOOK_PATH = '/book';
 
 // Site info
