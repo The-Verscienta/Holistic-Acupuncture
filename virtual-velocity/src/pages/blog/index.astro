@@ -5,9 +5,9 @@ import PageHero from '../../components/PageHero.astro';
 import Card from '../../components/Card.astro';
 import Badge from '../../components/Badge.astro';
 import KilnImage from '../../components/KilnImage.astro';
-import { getAllBlogPosts } from '../../lib/kilnQueries';
+import { getLiveBlogPosts, KilnUnavailableError } from '../../lib/kilnLive';
 import { formatDate, decodeHtmlEntities } from '../../lib/format';
-import { categoryLabels } from '../../types/content';
+import { categoryLabels, type BlogPost } from '../../types/content';
 
 // Enable SSR for this page to support dynamic pagination and filtering
 export const prerender = false;
@@ -20,8 +20,14 @@ const url = new URL(Astro.request.url);
 const currentPage = parseInt(url.searchParams.get('page') || '1');
 const categoryFilter = url.searchParams.get('category') || 'All';
 
-// Fetch all blog posts from Kiln
-const allPosts = await getAllBlogPosts();
+// Fetch all blog posts from Kiln (or the newest saved list if Kiln is down)
+let allPosts: BlogPost[];
+try {
+  allPosts = await getLiveBlogPosts();
+} catch (err) {
+  if (err instanceof KilnUnavailableError) return Astro.rewrite('/unavailable');
+  throw err;
+}
 
 // Filter posts by category if needed
 const filteredPosts = categoryFilter === 'All'

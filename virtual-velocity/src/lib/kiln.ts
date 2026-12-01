@@ -48,10 +48,28 @@ export interface JsonApiResult {
   included: Map<string, JsonApiResource>;
 }
 
-interface ListOptions {
+/** Kiln couldn't answer: a 5xx (after retries), a network failure or a timeout. */
+export class KilnUnavailableError extends Error {}
+
+/** Any other unexpected status, e.g. 401 for a password-locked record. */
+export class KilnStatusError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export interface KilnFetchOptions {
+  baseUrl?: string;
+  /**
+   * A visitor is waiting (SSR): give up quickly when Kiln is down, so the
+   * caller can serve saved content. Builds leave this off and retry patiently.
+   */
+  live?: boolean;
+}
+
+interface ListOptions extends KilnFetchOptions {
   include?: string[];
   sort?: string;
-  baseUrl?: string;
   /** Extra query params, e.g. { 'filter[slug]': 'x' } */
   params?: Record<string, string>;
 }
@@ -72,11 +90,9 @@ export async function kilnList(path: string, options: ListOptions = {}): Promise
   const included = new Map<string, JsonApiResource>();
 
   while (url) {
-    const res = await fetchWithRetry(url);
-    if (!res.ok) {
-      throw new Error(`Kiln JSON:API ${res.status} for ${url}`);
-    }
-    const body: any = await res.json();
+    const res = await kilnGet(url, options.live);
+    if (!res.ok) throw statusError('JSON:API', res.status, url);
+    const body: any = JSON.parse(res.text);
     records.push(...(body.data || []));
     for (const inc of body.included || []) {
       if (inc.attributes?.url) inc.attributes.url = absoluteMediaUrl(inc.attributes.url, base);
@@ -141,41 +157,86 @@ async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** GET with retry/backoff on 429 (rate limited) and 503, through the semaphore. */
-function fetchWithRetry(url: string): Promise<Response> {
+interface KilnResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
+function statusError(api: string, status: number, url: string): Error {
+  const message = `Kiln ${api} ${status} for ${url}`;
+  return status >= 500 ? new KilnUnavailableError(message) : new KilnStatusError(message, status);
+}
+
+/** GET including the body, so a connection lost midway counts as a network failure. */
+async function get(url: string, init?: RequestInit): Promise<KilnResponse & { retryAfter: number }> {
+  try {
+    const res = await fetch(url, init);
+    return {
+      ok: res.ok,
+      status: res.status,
+      text: await res.text(),
+      retryAfter: Number(res.headers.get('retry-after')) || 0,
+    };
+  } catch (err) {
+    throw new KilnUnavailableError(`Kiln unreachable for ${url}: ${err}`);
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Build-time GET: patient retry/backoff on 429 and 503, through the semaphore. */
+function buildGet(url: string): Promise<KilnResponse> {
   return withSlot(async () => {
-    let res: Response;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      res = await fetch(url);
-      if (res.status !== 429 && res.status !== 503) return res;
-      const retryAfter = Number(res.headers.get('retry-after')) || 0;
-      const delayMs = Math.max(retryAfter * 1000, 500 * (attempt + 1));
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    let res = await get(url);
+    for (let attempt = 1; attempt < 6 && (res.status === 429 || res.status === 503); attempt++) {
+      await sleep(Math.max(res.retryAfter * 1000, 500 * attempt));
+      res = await get(url);
     }
-    return res!;
+    return res;
   });
 }
+
+const LIVE_TIMEOUT_MS = 4000;
+
+/**
+ * SSR GET. Kiln sends Retry-After when it is up but asks us to wait (a new
+ * post's artifact is still firing, or we're rate limited): honour it, so new
+ * posts still appear. Without it, a 503 is the proxy saying Kiln is down, so
+ * retry once. Skips the semaphore: a request cancelled while holding a slot
+ * never releases it, which would eventually block the whole isolate.
+ */
+async function liveGet(url: string): Promise<KilnResponse> {
+  for (let attempt = 1; ; attempt++) {
+    const res = await get(url, { signal: AbortSignal.timeout(LIVE_TIMEOUT_MS) });
+    if (res.status !== 429 && res.status !== 503) return res;
+    if (attempt >= (res.retryAfter ? 4 : 2)) return res;
+    await sleep(res.retryAfter ? Math.min(res.retryAfter * 1000, 2000) : 500);
+  }
+}
+
+const kilnGet = (url: string, live = false) => (live ? liveGet(url) : buildGet(url));
 
 /**
  * Fetch a published record's fired JSON artifact (block tree). Returns null
  * on 404 (not published / unknown slug). 503 (artifact still firing) and 429
- * (rate limited) are retried with backoff.
+ * (rate limited) are retried, see KilnFetchOptions.live.
  */
 export async function kilnArtifact(
   type: string,
   slug: string,
-  baseUrl?: string
+  options: KilnFetchOptions = {}
 ): Promise<KilnArtifact | null> {
-  const base = kilnBaseUrl(baseUrl);
+  const base = kilnBaseUrl(options.baseUrl);
   const url = `${base}/api/content/${type}/${encodeURIComponent(slug)}`;
-  const res = await fetchWithRetry(url);
+  const res = await kilnGet(url, options.live);
   if (res.ok) {
-    const artifact = (await res.json()) as KilnArtifact;
+    const artifact = JSON.parse(res.text) as KilnArtifact;
     for (const block of artifact.blocks || []) {
       if (block._type === 'image' && block.url) block.url = absoluteMediaUrl(block.url, base);
     }
     return artifact;
   }
   if (res.status === 404) return null;
-  throw new Error(`Kiln artifact ${res.status} for ${url}`);
+  throw statusError('artifact', res.status, url);
 }
