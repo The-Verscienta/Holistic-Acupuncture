@@ -9,6 +9,7 @@
     "postbuild": "node scripts/build-search-index.js && node scripts/finalize-redirects.js",
     "check": "astro check",
     "lint": "astro check",
+    "test:booking": "node --test scripts/test-booking.js",
     "build:search": "astro build && npx pagefind --site dist/client --root-selector \"[data-pagefind-body]\"",
     "preview": "astro preview",
     "deploy": "wrangler deploy",

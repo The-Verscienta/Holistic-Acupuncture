@@ -4,6 +4,8 @@
  * `compact` renders a stacked list for use inside a card (e.g. /book);
  * the default renders three columns for a full-width page section.
  */
+import { BOOKING_REQUESTS_ENABLED } from 'astro:env/server';
+
 interface Props {
   compact?: boolean;
   class?: string;
@@ -13,8 +15,10 @@ const { compact = false, class: className = '' } = Astro.props;
 
 const steps = [
   {
-    title: 'Book your visit',
-    text: 'Pick a time in our secure online scheduler, or give us a call if you prefer to book by phone.',
+    title: BOOKING_REQUESTS_ENABLED ? 'Request your visit' : 'Book your visit',
+    text: BOOKING_REQUESTS_ENABLED
+      ? "Choose a time you'd like online, and we'll contact you to confirm it. Or give us a call."
+      : 'Pick a time in our secure online scheduler, or give us a call if you prefer to book by phone.',
   },
   {
     title: 'Consultation & first treatment',

@@ -266,6 +266,7 @@ const mobileNav: { name: string; href: string }[] = [
 
   // Track phone call clicks from header
   document.addEventListener('DOMContentLoaded', () => {
+    if ('noTracking' in document.documentElement.dataset) return;
     const phoneLinks = document.querySelectorAll('a[href^="tel:"]');
     phoneLinks.forEach((link) => {
       link.addEventListener('click', async () => {

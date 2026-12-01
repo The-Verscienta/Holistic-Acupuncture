@@ -12,8 +12,14 @@ import { PUBLIC_JANE_BOOKING_URL, PUBLIC_APP_URL } from 'astro:env/client';
 // path from the address bar. Base URL: PUBLIC_JANE_BOOKING_URL (astro.config.mjs).
 export const JANE_FIRST_VISIT_URL = new URL('/#/staff_member/1/treatment/2', PUBLIC_JANE_BOOKING_URL).href;
 
+// Blank new-patient forms to print, e.g. '/forms/new-patient-forms.pdf' for
+// public/forms/new-patient-forms.pdf. Null hides the links. The file is public:
+// it must be blank.
+export const PRINTABLE_FORMS_URL: string | null = null;
+
 // Internal booking interstitial. All in-site "Book" CTAs point here; the /book
-// page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab).
+// page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab),
+// unless it shows the visit request form instead (BOOKING_REQUESTS_ENABLED).
 export const BOOK_PATH = '/book';
 
 // Site info

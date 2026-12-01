@@ -31,6 +31,11 @@ export default defineConfig({
       // /api/search), so it is inlined; a bare host is tolerated by kilnBaseUrl().
       KILN_API_URL: envField.string({ context: 'server', access: 'public' }),
 
+      // Show the visit request form on /book instead of the Jane link. Inlined at
+      // build time, so changing it needs a new build. Before turning it on, finish
+      // the launch steps in docs/BOOKING-REQUESTS.md.
+      BOOKING_REQUESTS_ENABLED: envField.boolean({ context: 'server', access: 'public', default: false }),
+
       RESEND_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Not secret, but set as Worker runtime vars (keep_vars): read at request time.
       RESEND_FROM_EMAIL: envField.string({ context: 'server', access: 'secret', optional: true }),

@@ -17,9 +17,12 @@ interface Props {
   image?: string;
   ogType?: 'website' | 'article';
   breadcrumbs?: { name: string; url?: string }[];
+  /** Turn off Google Analytics and phone-click tracking, for pages that collect
+   *  patient details. Cloudflare Zaraz is set up in its dashboard, not here. */
+  noTracking?: boolean;
 }
 
-const { title, titleIsFull = false, description, image, ogType = 'website', breadcrumbs } = Astro.props;
+const { title, titleIsFull = false, description, image, ogType = 'website', breadcrumbs, noTracking = false } = Astro.props;
 const siteOrigin = Astro.site?.origin || SITE_URL;
 const canonicalURL = new URL(Astro.url.pathname, siteOrigin);
 const fullTitle = titleIsFull
@@ -33,7 +36,7 @@ const twitterHandle = SOCIAL.twitter;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-no-tracking={noTracking ? '' : undefined}>
   <head>
     <meta charset="UTF-8" />
   <script is:inline>
@@ -191,7 +194,7 @@ const twitterHandle = SOCIAL.twitter;
     </main>
     <Footer />
     <div class="site-bottom-bar" aria-hidden="true"></div>
-    <CookieConsent />
+    {!noTracking && <CookieConsent />}
 
     <!-- GA conversion tracking: fire when a "Book Appointment" link is clicked.
          Guarded on window.gtag since GA only loads after cookie consent. -->
