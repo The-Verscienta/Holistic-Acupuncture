@@ -1,0 +1,186 @@
+/**
+ * New-patient visit requests (see docs/BOOKING-REQUESTS.md).
+ *
+ *   GET   the times patients can choose
+ *   POST  save a request in Kiln, then tell staff there is one
+ *
+ * Privacy: never log, email or track what a patient entered. Kiln holds the
+ * only copy. Don't reuse code from contact.ts: it emails submissions, and logs
+ * and sends contact details to Meta.
+ */
+
+import type { APIRoute } from 'astro';
+import {
+  BOOKING_REQUESTS_ENABLED,
+  PUBLIC_ADMIN_EMAIL,
+  RESEND_API_KEY,
+  RESEND_FROM_EMAIL,
+  RESEND_FROM_NAME,
+} from 'astro:env/server';
+import { env, waitUntil } from 'cloudflare:workers';
+import {
+  BOOKING_FORM_SLUG,
+  TIME_GONE,
+  bookingOptions,
+  checkBookingRequest,
+  readBookingForm,
+  type BookingOptions,
+  type BookingRequest,
+} from '../../lib/booking';
+import { getAllowedOrigins } from '../../lib/config';
+import { sendBookingRequestAlert } from '../../lib/email';
+import { kilnBaseUrl } from '../../lib/kiln';
+import { validateOriginList } from '../../lib/sanitize';
+
+export const prerender = false;
+
+const MAX_BODY_CHARS = 4_000;
+const KILN_TIMEOUT_MS = 10_000;
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex',
+    },
+  });
+}
+
+/** `error` codes are turned into messages by BookingRequestForm.astro. */
+const fail = (status: number, error: string, extra = {}) => json(status, { success: false, error, ...extra });
+
+const formUrl = () => `${kilnBaseUrl()}/api/forms/${BOOKING_FORM_SLUG}`;
+
+// Only for showing the list. Keeps page views from using up Kiln's rate limit;
+// a POST always checks the current list.
+const LIST_CACHE_MS = 30_000;
+let listCache: { at: number; options: string[] } | undefined;
+
+/** The options in the Kiln form. Throws if Kiln is down or the form isn't set up right. */
+async function loadOptions(): Promise<string[]> {
+  const res = await fetch(formUrl(), { signal: AbortSignal.timeout(KILN_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`Kiln form "${BOOKING_FORM_SLUG}": status ${res.status}`);
+  const options = readBookingForm(await res.json());
+  listCache = { at: Date.now(), options };
+  return options;
+}
+
+/** Staff must hear about each request, so don't take any if we can't email them. */
+const canAlertStaff = () => Boolean(RESEND_API_KEY && PUBLIC_ADMIN_EMAIL && env.BOOKING_RATE_LIMIT);
+
+function unavailable(err: unknown): Response {
+  // Safe to log: these errors are about Kiln and its form, not the patient.
+  console.error('[booking] unavailable:', err instanceof Error ? err.message : 'unknown error');
+  return fail(503, 'unavailable');
+}
+
+export const GET: APIRoute = async () => {
+  if (!BOOKING_REQUESTS_ENABLED) return fail(404, 'disabled');
+  if (!canAlertStaff()) return unavailable(new Error('email or rate limit is not configured'));
+  try {
+    const fresh = listCache && Date.now() - listCache.at < LIST_CACHE_MS;
+    const options = fresh ? listCache!.options : await loadOptions();
+    return json(200, { success: true, ...bookingOptions(options, Date.now()) });
+  } catch (err) {
+    return unavailable(err);
+  }
+};
+
+type SaveResult = 'saved' | 'time-gone' | 'refused' | 'busy' | 'unconfirmed';
+
+/** Save once. Never retried: after a timeout, Kiln may already have saved it. */
+async function save(request: BookingRequest): Promise<SaveResult> {
+  try {
+    const res = await fetch(formUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(KILN_TIMEOUT_MS),
+    });
+    if (res.status === 429) return 'busy';
+    const body: any = await res.json();
+    if (res.status === 422) return body?.errors?.first_choice ? 'time-gone' : 'refused';
+    if (res.status === 404) return 'refused';
+    // "held" means Kiln filed it as spam because verification was just turned on.
+    return res.ok && body?.ok === true && body.challenge !== 'held' ? 'saved' : 'unconfirmed';
+  } catch {
+    // Not logged: nothing here may carry what the patient entered.
+    return 'unconfirmed';
+  }
+}
+
+export const POST: APIRoute = async ({ request }) => {
+  if (!BOOKING_REQUESTS_ENABLED) return fail(404, 'disabled');
+  if (!validateOriginList(request, getAllowedOrigins(request))) return fail(403, 'forbidden');
+  // Also refuses a plain HTML form post.
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid');
+  if (!canAlertStaff()) return unavailable(new Error('email or rate limit is not configured'));
+
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const { success: allowed } = await env.BOOKING_RATE_LIMIT!.limit({ key: ip });
+  if (!allowed) return fail(429, 'busy');
+
+  // Content-Length can be missing or wrong, so check the header and the body.
+  if (Number(request.headers.get('content-length')) > MAX_BODY_CHARS) return fail(413, 'invalid');
+  let input: any;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_BODY_CHARS) return fail(413, 'invalid');
+    input = JSON.parse(text);
+  } catch {
+    return fail(400, 'invalid');
+  }
+
+  // Honeypot. Not a fake success: if autofill ever fills it, the patient has
+  // to know that nothing was sent.
+  if (input?.leave_blank) return fail(400, 'refused');
+
+  let options: BookingOptions;
+  try {
+    options = bookingOptions(await loadOptions(), Date.now());
+  } catch (err) {
+    return unavailable(err);
+  }
+
+  const checked = checkBookingRequest(input, options);
+  if ('errors' in checked) return fail(422, 'check', { errors: checked.errors, options });
+
+  const result = await save(checked.request);
+  switch (result) {
+    case 'saved':
+      // The request is safe in Kiln, so the patient needn't wait for this. A
+      // failure is logged, and the page tells patients to call if they don't
+      // hear back.
+      waitUntil(alertStaff());
+      return json(200, { success: true });
+    case 'time-gone':
+      // Removed from Kiln between our check and saving.
+      listCache = undefined;
+      return fail(422, 'check', {
+        errors: { first_choice: TIME_GONE },
+        options: { ...options, times: options.times.filter((t) => t.value !== checked.request.first_choice) },
+      });
+    case 'busy':
+      return fail(503, 'busy');
+    case 'refused':
+      console.error('[booking] Kiln refused a request we accepted: check the form setup');
+      return fail(502, 'refused');
+    default:
+      console.error('[booking] Kiln did not confirm a request: check its Entries tab');
+      // It may have been saved, so staff should look.
+      waitUntil(alertStaff());
+      return fail(502, 'unconfirmed');
+  }
+};
+
+async function alertStaff(): Promise<void> {
+  const sent = await sendBookingRequestAlert(`${kilnBaseUrl()}/editor/forms`, {
+    resendApiKey: RESEND_API_KEY,
+    resendFromEmail: RESEND_FROM_EMAIL,
+    resendFromName: RESEND_FROM_NAME,
+    adminEmail: PUBLIC_ADMIN_EMAIL,
+  });
+  if (!sent) console.error('[booking] staff alert failed: check the Kiln form for new requests');
+}

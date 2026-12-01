@@ -98,6 +98,24 @@ export async function sendEmail(options: EmailOptions, env?: EmailEnv): Promise<
 }
 
 /**
+ * Tell staff to check Kiln for a visit request. Must never include anything
+ * the patient entered: this email isn't a private channel.
+ */
+export async function sendBookingRequestAlert(kilnUrl: string, env: EmailEnv): Promise<boolean> {
+  if (!env.adminEmail) return false;
+  const url = escapeHtml(kilnUrl);
+  return sendEmail(
+    {
+      to: env.adminEmail,
+      subject: 'New booking request',
+      text: `There may be a new booking request. Sign in to Kiln to see it: ${kilnUrl}\n\nOpen the booking form's Entries tab. Check the Spam entries too.`,
+      html: `<p>There may be a new booking request. <a href="${url}">Sign in to Kiln</a> to see it.</p><p>Open the booking form's Entries tab. Check the Spam entries too.</p>`,
+    },
+    env
+  );
+}
+
+/**
  * Send contact form notification email
  */
 export async function sendContactFormNotification(data: ContactFormData, env?: EmailEnv): Promise<boolean> {
