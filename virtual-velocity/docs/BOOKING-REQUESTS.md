@@ -71,11 +71,17 @@ None of these work. Please contact me.
 
 ## Printable forms
 
-1. Check that the PDF is **blank**, including its document properties. Anyone can open it.
-2. Save it as `public/forms/new-patient-forms.pdf`.
-3. Set `PRINTABLE_FORMS_URL = '/forms/new-patient-forms.pdf'` in `src/lib/config.ts`.
+`public/forms/new-patient-forms.pdf` is the clinic's blank intake form (Patient Intake Form v2.1). It's 9 letter-size pages with the clinic's wording. Page numbers and, on pages 2–9, spaces for the patient's name and date of birth were added for printing. `PRINTABLE_FORMS_URL` in `src/lib/config.ts` links to it.
 
-The link appears after a request is sent. Staff can also send it to patients when they confirm. Patients bring the completed forms with them, and **shouldn't email them**.
+- The link appears after a request is sent. Staff can also send it when they confirm: `https://holisticacupuncture.net/forms/new-patient-forms.pdf`
+- **Anyone can open the PDF, even while the request form is off.** Before replacing it, check that the new file is **blank**, including its document properties. Keep the same file name so the link still works.
+- Before publishing a new version, check that each question is on the same page as its writing lines, especially medications and allergies.
+- Patients bring the completed form with them, and **shouldn't email it**.
+
+The PDF is only the intake form. The clinic has these on paper, and they aren't on the site:
+
+- **Every new patient:** patient policies, treatment consent and the payment agreement.
+- **Only for RRT or cupping:** a separate form with the extra safety questions for those treatments.
 
 ## Launch checklist
 
@@ -86,7 +92,9 @@ The link appears after a request is sent. Staff can also send it to patients whe
 - [ ] Kiln admin access is limited to people who need it, with two-step sign-in. There's a schedule for deleting entries.
 - [ ] Someone is responsible for answering requests and updating the times, with a backup person. The page suggests a reply by the end of the next business day; change that if it isn't realistic.
 - [ ] **Cloudflare Zaraz doesn't run on `/book`, with or without the trailing slash.** Meta Pixel runs there, and this code can't turn it off. Check the live page's network requests. Also check that no Cloudflare setting logs request contents.
-- [ ] The printable forms are added, and the link works.
+- [ ] The PDF opens on the live site, and a test print is easy to read and fill out.
+- [ ] Staff know when new patients sign the paper policies, treatment consent and payment agreement, and when to use the RRT or cupping form.
+- [ ] The compliance adviser has confirmed how the clinic handles its Notice of Privacy Practices, and that the intake form's privacy wording is accurate. `/privacy` says patients can ask for the full notice.
 - [ ] Jane support has explained how to book without sending an account invitation, and what "Send manually" does to forms already sent.
 - [ ] `/privacy`, `/terms` and the FAQ match the new process. `/terms` still says "our online booking system".
 - [ ] The Kiln form is set up as above. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.

@@ -15,7 +15,7 @@ export const JANE_FIRST_VISIT_URL = new URL('/#/staff_member/1/treatment/2', PUB
 // Blank new-patient forms to print, e.g. '/forms/new-patient-forms.pdf' for
 // public/forms/new-patient-forms.pdf. Null hides the links. The file is public:
 // it must be blank.
-export const PRINTABLE_FORMS_URL: string | null = null;
+export const PRINTABLE_FORMS_URL: string | null = '/forms/new-patient-forms.pdf';
 
 // Internal booking interstitial. All in-site "Book" CTAs point here; the /book
 // page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab),
