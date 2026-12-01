@@ -197,7 +197,9 @@ function buildGet(url: string): Promise<KilnResponse> {
   });
 }
 
-const LIVE_TIMEOUT_MS = 4000;
+// Well above a slow healthy response (a full list page has taken 5s), so being
+// slow isn't mistaken for being down.
+const LIVE_TIMEOUT_MS = 10_000;
 
 /**
  * SSR GET. Kiln sends Retry-After when it is up but asks us to wait (a new
