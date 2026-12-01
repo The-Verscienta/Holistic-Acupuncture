@@ -35,13 +35,16 @@ config :kiln_cms,
     KilnCMS.Experiments,
     KilnCMS.Social,
     KilnCMS.Security,
-    Acupuncture.Catalog
+    Acupuncture.Catalog,
+    Rankscore.Imports
   ],
   # Scanned by `KilnCMS.CMS.ContentTypes` for content types, and (via
   # `Application.compile_env/3`) by the GraphQL schema and JSON:API router —
   # registering the catalog here exposes conditions/team-members/testimonials/
-  # faqs on every delivery surface with no core edits.
-  content_domains: [KilnCMS.CMS, Acupuncture.Catalog]
+  # faqs on every delivery surface with no core edits. `Rankscore.Imports` has
+  # no content or API types; it is here because `mix kiln.plugins.doctor`
+  # requires every plugin domain in both lists.
+  content_domains: [KilnCMS.CMS, Acupuncture.Catalog, Rankscore.Imports]
 
 # Per-deployment session-cookie salts (kiln_cms v0.9.0, #1326). Both are
 # combined with SECRET_KEY_BASE via PBKDF2 to derive the cookie's signing and
@@ -64,10 +67,20 @@ config :kiln_cms, :csp_img_src, ["https://imagedelivery.net"]
 # Register the plugin (D18 seams: `mix kiln.plugins.doctor`, nav, blocks).
 # In test, the core's test.exs registers KilnCMS.FixturePlugin — this file is
 # imported after it and replaces the list, so restate the fixture plugin too.
+# `Rankscore.Plugin` does nothing until RANKSCORE_API_KEY is set at runtime.
 if config_env() == :test do
-  config :kiln_cms, :plugins, [KilnCMS.FixturePlugin, Acupuncture.Plugin, KilnCloudflareImages.Plugin]
+  config :kiln_cms, :plugins, [
+    KilnCMS.FixturePlugin,
+    Acupuncture.Plugin,
+    KilnCloudflareImages.Plugin,
+    Rankscore.Plugin
+  ]
 else
-  config :kiln_cms, :plugins, [Acupuncture.Plugin, KilnCloudflareImages.Plugin]
+  config :kiln_cms, :plugins, [
+    Acupuncture.Plugin,
+    KilnCloudflareImages.Plugin,
+    Rankscore.Plugin
+  ]
 end
 
 # New image uploads go to Cloudflare Images (kiln_cloudflare_images, a

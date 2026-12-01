@@ -148,23 +148,25 @@ COPY upstream/priv priv
 COPY upstream/lib lib
 COPY upstream/assets assets
 
-# Overlay the acupuncture subproject on top of upstream, unconditionally (no
-# PROJECT build arg — this repo builds exactly one overlay). Order matters:
+# Overlay the acupuncture and rankscore subprojects on top of upstream,
+# unconditionally (no PROJECT build arg: this repo always builds both). Order
+# matters:
 # upstream's priv/ must land first so these additive COPYs don't get
 # clobbered by it.
 #
-#   config/project.exs   — registers Acupuncture.Catalog (must precede
+#   config/project.exs   — registers both domains (must precede
 #                           `mix compile`: ash_domains/content_domains are
 #                           read at compile time).
 #   priv/repo/migrations/, priv/resource_snapshots/repo/ — distinct
 #                           filenames from upstream's own, so nothing there
 #                           is overwritten.
-#   projects/acupuncture — a compiled source path (see upstream mix.exs
-#                           elixirc_paths).
+#   projects/acupuncture, projects/rankscore — a compiled source path (see
+#                           upstream mix.exs elixirc_paths).
 COPY config/project.exs config/project.exs
 COPY priv/repo/migrations/ priv/repo/migrations/
 COPY priv/resource_snapshots/repo/ priv/resource_snapshots/repo/
 COPY projects/acupuncture projects/acupuncture
+COPY projects/rankscore projects/rankscore
 
 # Install JS dependencies (TipTap, etc.) before bundling.
 RUN npm --prefix assets ci --no-update-notifier --no-fund
@@ -217,11 +219,13 @@ RUN elixir -e ' \
     KilnCMSWeb.AshJsonApiRouter, \
     KilnCMSWeb.GraphqlSchema, \
     Acupuncture.Catalog, \
-    Acupuncture.Catalog.Condition \
+    Acupuncture.Catalog.Condition, \
+    Rankscore.Plugin, \
+    Rankscore.Imports \
   ], m not in mods do \
     raise("#{inspect(m)} missing from release .app :modules — the release would 500 on its API surface") \
   end; \
-  IO.puts("release wiring verified: API routers + acupuncture overlay present in .app :modules")'
+  IO.puts("release wiring verified: API routers + acupuncture + rankscore overlays present in .app :modules")'
 
 # ---- Runtime stage ----
 FROM ${RUNNER_IMAGE} AS runner
