@@ -23,14 +23,16 @@ Requests are never retried automatically, because that could save them twice.
 
 ## Set up the Kiln form
 
-This needs a Kiln **admin** account. In **Forms**, create a form with the slug **`new-patient-booking`** and exactly these fields:
+The clinic's form, **New Patient Visit Request**, was set up on December 1, 2026. It's **inactive** and has no real times. **Keep it inactive until launch** (see [Turn it on](#launch-checklist)).
+
+If it ever has to be recreated, you'll need a Kiln **admin** account. **Kiln makes new forms active, and so public, right away:** before adding any fields, untick **Active** on the **General** tab and save. Use the slug **`new-patient-booking`** and exactly these fields:
 
 | Machine name | Type | Required | Notes |
 |---|---|---|---|
 | `name` | Single line text | Yes | |
 | `phone` | Phone | Yes | |
 | `email` | Email | Yes | |
-| `first_choice` | Dropdown or Radio buttons | Yes | Its options are the list of times |
+| `first_choice` | Dropdown or Radio buttons | Yes | Its options are the list of times. Replace Kiln's sample options. Kiln needs at least one, so until there are real times, use `None of these work. Please contact me.` |
 | `backup_choice` | Single line text | No | The site checks it against the list of times |
 
 Online requests stop, and patients are asked to call, if a field is missing, extra or set up differently. That's on purpose: Kiln drops fields it doesn't recognize, so a renamed `phone` would otherwise save requests without phone numbers.
@@ -40,9 +42,9 @@ Privacy settings:
 - **Notification email:** leave blank. Kiln's version includes everything the patient entered.
 - **Confirmation email (autoresponder):** off.
 - **Human verification:** off. The site doesn't support it, so online requests would stop.
-- **Webhooks** (`/editor/webhooks`): don't send `form.submitted` anywhere. It includes the patient's details, and Kiln keeps a copy in its delivery log for 30 days.
+- **Webhooks** (`/editor/webhooks`): don't send `form.submitted` anywhere. It includes the patient's details, and Kiln keeps a copy in its delivery log for 30 days. **Kiln selects this event by default when you add a webhook, so untick it every time.** On December 1, 2026, neither of the two existing webhooks included it. Check again before launch.
 
-Kiln's own page for the form (`/forms/new-patient-booking`) and its API are public too. Requests sent there skip this site's checks and **don't email staff**, so don't share that link, and check Entries regularly.
+While the form is active, Kiln's own page for it (`/forms/new-patient-booking`) and its API are public too. Requests sent there skip this site's checks and **don't email staff**, so don't share that link, and check Entries regularly.
 
 ## Update the times
 
@@ -97,19 +99,22 @@ The PDF is only the intake form. The clinic has these on paper, and they aren't 
 - [ ] The compliance adviser has confirmed how the clinic handles its Notice of Privacy Practices, and that the intake form's privacy wording is accurate. `/privacy` says patients can ask for the full notice.
 - [ ] Jane support has explained how to book without sending an account invitation, and what "Send manually" does to forms already sent.
 - [ ] `/privacy`, `/terms` and the FAQ match the new process. `/terms` still says "our online booking system".
-- [ ] The Kiln form is set up as above. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
+- [ ] The Kiln form is set up as above and still inactive, and no webhook includes `form.submitted`. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
 
 **Turn it on**
 
-1. In Cloudflare, go to the Worker's **Builds** settings and set the **build** variable `BOOKING_REQUESTS_ENABLED=true`. A runtime variable won't work. Then rebuild. Builds of other branches may use it too, and would save to the same Kiln form.
-2. On the live site, send a request with made-up details. Check that it's in Kiln and that the email has no patient details. Then delete it.
-3. Check for tracking: with the browser's network panel open, load `/book`, fill in the form and send it. Nothing should go to Google, Meta or `/cdn-cgi/zaraz`.
-4. Once the form works, update Jane:
+1. In Kiln, add the real times to `first_choice` (see [Update the times](#update-the-times)). Then tick **Active** on the form's **General** tab and save. This also makes Kiln's own form page public, so go straight to the next step.
+2. In Cloudflare, go to the Worker's **Builds** settings and set the **build** variable `BOOKING_REQUESTS_ENABLED=true`. A runtime variable won't work. Then rebuild. Builds of other branches may use it too, and would save to the same Kiln form. If you do this before step 1, `/book` asks patients to call.
+3. On the live site, send a request with made-up details. Check that it's in Kiln and that the email has no patient details. Then delete it.
+4. Check for tracking: with the browser's network panel open, load `/book`, fill in the form and send it. Nothing should go to Google, Meta or `/cdn-cgi/zaraz`. Delete this request too.
+5. Once the form works, update Jane:
    - Turn off public online booking.
    - Set both intake forms to **Send manually**. First make sure patients who already have a first visit booked can finish their forms.
    - Change the booking message, welcome heading and visit instructions, which still describe booking or filling out forms online.
 
-**To turn it off:** turn Jane's online booking back on and set its forms back to automatic. Then remove the build variable and rebuild. Saved requests stay in Kiln, so finish answering them.
+**To turn it off:** turn Jane's online booking back on and set its forms back to automatic. Then remove the build variable and rebuild. Once `/book` shows the Jane button again, untick **Active** on the Kiln form and save, so its own page stops taking requests. Saved requests stay in Kiln, so finish answering them.
+
+**To stop requests quickly**, untick **Active** on the Kiln form and save. Kiln stops accepting requests, and within about 30 seconds `/book` asks new visitors to call. Pages that are already open may still show the form, but anything sent from them is refused.
 
 ## Tracking changes
 
