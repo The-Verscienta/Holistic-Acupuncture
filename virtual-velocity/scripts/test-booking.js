@@ -10,6 +10,8 @@ import {
   checkBookingForm,
   checkBookingRequest,
   parseBookingTime,
+  preferredTimeError,
+  preferredTimeInput,
 } from '../src/lib/booking.ts';
 
 const iso = (date, time) => {
@@ -149,4 +151,87 @@ test('reports what needs fixing', () => {
   assert.ok(errorsFor({ backup_choice: CONTACT_ME }).backup_choice);
   assert.equal(errorsFor({ first_choice: `${EARLY} ` }).first_choice, TIME_GONE); // must match exactly
   assert.equal(errorsFor({}, []).first_choice, TIME_GONE);
+});
+
+// --- Preferred time ("None of these work") ----------------------------------
+
+const PREFERRED = {
+  name: 'preferred_time',
+  type: 'datetime',
+  required: false,
+  label: 'Is there a time that would work for you?',
+  help_text: 'We are open Monday to Thursday.',
+  condition: null,
+  limits: { no_past: true, earliest_time: '09:00', latest_time: '17:45', slot_minutes: 15, time_zone: 'America/Chicago' },
+};
+const withPreferred = (change = {}) => schema((fields) => [...fields, { ...PREFERRED, ...change }]);
+
+test('the preferred-time field is optional, but must be set up right if it is there', () => {
+  assert.equal(checkBookingForm(schema()), null);
+  assert.deepEqual(checkBookingForm(withPreferred()), {
+    label: PREFERRED.label,
+    help: PREFERRED.help_text,
+    limits: PREFERRED.limits,
+  });
+  assert.deepEqual(checkBookingForm(withPreferred({ label: ' ', help_text: null, limits: null })), {
+    label: 'Is there a time that would work for you?',
+    help: '',
+    limits: {},
+  });
+  assert.throws(() => checkBookingForm(withPreferred({ type: 'date' })), /preferred_time must be type datetime/);
+  assert.throws(() => checkBookingForm(withPreferred({ required: true })), /preferred_time must be optional/);
+  assert.throws(
+    () => checkBookingForm(withPreferred({ condition: { action: 'show', rule: {} } })),
+    /must have no condition/
+  );
+});
+
+const LIMITS = PREFERRED.limits;
+const wantedError = (value, limits = LIMITS) => preferredTimeError(value, limits, NOW);
+
+test('a preferred time must be real, 24 hours away and within the limits', () => {
+  assert.equal(wantedError('2026-12-09T15:30'), null);
+  assert.equal(wantedError('2026-12-02T10:00'), null); // exactly 24 hours
+  assert.equal(wantedError('2026-12-09T15:31', {}), null); // no limits
+  assert.match(wantedError('2026-12-02T09:45'), /at least 24 hours/);
+  assert.match(wantedError('2026-11-30T15:30'), /at least 24 hours/);
+  for (const value of ['', '2026-12-09', '2026-12-09 15:30', '2026-12-09T15:30Z', '2026-12-09T15:30:00',
+    '2026-02-30T10:00', '2026-12-09T24:00', '2027-03-14T02:30']) {
+    assert.match(wantedError(value), /real date and time/, value);
+  }
+  assert.match(wantedError('2026-12-09T08:45'), /from 9:00 AM to 5:45 PM/);
+  assert.match(wantedError('2026-12-09T18:00'), /from 9:00 AM to 5:45 PM/);
+  assert.equal(wantedError('2026-12-09T17:45'), null); // the latest start is allowed
+  assert.match(wantedError('2026-12-09T15:40'), /15-minute steps, starting from 9:00 AM/);
+  assert.match(wantedError('2026-12-09T15:40', { slot_minutes: 30 }), /30-minute steps, starting from 12:00 AM/);
+  assert.match(wantedError('2026-12-09T15:30', { earliest_date: '2026-12-10' }), /Thursday, December 10 or later/);
+  assert.match(wantedError('2026-12-09T15:30', { latest_date: '2026-12-08' }), /Tuesday, December 8 or earlier/);
+  assert.match(wantedError('2026-12-09T08:00', { earliest_time: '09:00' }), /9:00 AM or later/);
+  assert.match(wantedError('2026-12-09T20:00', { latest_time: '19:00' }), /7:00 PM or earlier/);
+});
+
+test("the picker's min and step keep to Kiln's slots", () => {
+  assert.deepEqual(preferredTimeInput(LIMITS, NOW), { min: '2026-12-02T09:00', step: 900 });
+  // Dec 1, 11:30 PM Central: 24 hours later is Dec 2 (not Dec 3, as UTC would say).
+  // The picker starts at that day's first slot; the server refuses anything sooner.
+  assert.equal(preferredTimeInput({}, Date.parse('2026-12-02T05:30:00Z')).min, '2026-12-02T00:00');
+  assert.equal(preferredTimeInput({}, Date.parse('2026-12-02T06:30:00Z')).min, '2026-12-03T00:00');
+  assert.deepEqual(
+    preferredTimeInput({ earliest_date: '2027-01-04', latest_date: '2027-01-31', latest_time: '18:00' }, NOW),
+    { min: '2027-01-04T00:00', max: '2027-01-31T18:00', step: 60 }
+  );
+  assert.equal(preferredTimeInput({ earliest_date: '2026-11-01' }, NOW).min, '2026-12-02T00:00');
+});
+
+test('the preferred time is only sent with "None of these work", if the form asks for it', () => {
+  const asked = checkBookingForm(withPreferred());
+  const contact = { ...valid, first_choice: CONTACT_ME, preferred_time: '2026-12-09T15:30' };
+  assert.equal(checkBookingRequest(contact, times, asked, NOW).request.preferred_time, '2026-12-09T15:30');
+  assert.equal('preferred_time' in checkBookingRequest(contact, times, null, NOW).request, false);
+  assert.equal('preferred_time' in checkBookingRequest({ ...contact, first_choice: EARLY }, times, asked, NOW).request, false);
+  assert.equal('preferred_time' in checkBookingRequest({ ...contact, preferred_time: '  ' }, times, asked, NOW).request, false);
+  assert.match(
+    checkBookingRequest({ ...contact, preferred_time: '2026-12-09T15:40' }, times, asked, NOW).errors.preferred_time,
+    /15-minute steps/
+  );
 });
