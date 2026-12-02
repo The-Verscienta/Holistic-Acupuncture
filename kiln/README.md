@@ -110,9 +110,8 @@ behaves and every setting. It does nothing until `RANKSCORE_API_KEY` is set.
 
 `projects/rankscore/` is an unmodified copy of `projects/rankscore/` in
 kiln_cms at `79dd9ed97` (kiln_cms#3536, kiln_cms#3540), without `project.exs`
-and with its `priv/` merged into ours. It is newer than the pinned upstream
-(v1.13.0 doesn't include it), and was tested against that pin. Because it's a
-copy, moving the pin doesn't update it: see
+and with its `priv/` merged into ours. It matches the copy in the pinned
+v1.14.1 exactly. Because it's a copy, moving the pin doesn't update it: see
 [Bumping the pinned upstream](#bumping-the-pinned-upstream).
 
 **To turn it on**, once an image that includes it is deployed:
@@ -153,8 +152,9 @@ see them in Kiln, set `CSP_IMG_SRC` to the Cloudflare host plus theirs. It
 `https://imagedelivery.net https://IMAGE_HOST`.
 
 When you check a draft, also compare its images with the article in RankScore.
-v1.13.0 drops a body image that shares its paragraph with text or with another
-image. Upstream's fix (#2771) came after v1.13.0.
+Before v1.14.0, a body image that shared its paragraph with text or with
+another image was dropped. Since v1.14.0 (#2771) it is kept as a link to the
+picture, labelled with its alt text.
 
 ## Semantic search
 

@@ -231,7 +231,7 @@ RUN elixir -e ' \
 FROM ${RUNNER_IMAGE} AS runner
 
 # See upstream/Dockerfile for the full rationale behind every package here
-# (curl for the HEALTHCHECK, postgresql-client-17 pinned to the server major
+# (curl for the HEALTHCHECK, postgresql-client-18 — at least the server major —
 # for pg_dump/pg_restore, qpdf for PDF metadata stripping, the trixie package
 # renames). This runtime stage mirrors it exactly; diff on every pin bump.
 # `apt-get upgrade` first: the base image's own packages are as old as its
@@ -248,7 +248,7 @@ RUN curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
   && echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
      > /etc/apt/sources.list.d/pgdg.list \
   && apt-get update -y \
-  && apt-get install -y --no-install-recommends postgresql-client-17 \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
   && apt-get purge -y gnupg && apt-get autoremove -y \
   && apt-get clean && rm -f /var/lib/apt/lists/*_*
 SHELL ["/bin/sh", "-c"]
