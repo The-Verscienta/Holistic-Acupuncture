@@ -24,8 +24,10 @@ import {
   bookingTimes,
   checkBookingForm,
   checkBookingRequest,
+  preferredTimeInput,
   type BookingRequest,
   type BookingTime,
+  type PreferredTime,
 } from '../../lib/booking';
 import { getAllowedOrigins } from '../../lib/config';
 import { sendBookingRequestAlert } from '../../lib/email';
@@ -56,13 +58,13 @@ const formUrl = () => `${kilnBaseUrl()}/api/forms/${BOOKING_FORM_SLUG}`;
 // Only for showing the list. Keeps page views from using up Kiln's rate limit;
 // a POST always checks the current list.
 const LIST_CACHE_MS = 30_000;
-let listCache: { at: number; entries: JsonApiResource[] } | undefined;
+let listCache: { at: number; entries: JsonApiResource[]; preferred: PreferredTime | null } | undefined;
 
-/** Throws unless the form is active and set up right. */
-async function checkForm(): Promise<void> {
+/** The preferred-time question, if any. Throws unless the form is active and set up right. */
+async function checkForm(): Promise<PreferredTime | null> {
   const res = await fetch(formUrl(), { signal: AbortSignal.timeout(KILN_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Kiln form "${BOOKING_FORM_SLUG}": status ${res.status}`);
-  checkBookingForm(await res.json());
+  return checkBookingForm(await res.json());
 }
 
 /**
@@ -70,13 +72,18 @@ async function checkForm(): Promise<void> {
  * or the form isn't ready. Never falls back to saved times like the blog does:
  * they may already be taken.
  */
-async function loadEntries(): Promise<JsonApiResource[]> {
-  const [{ records }] = await Promise.all([
+async function load() {
+  const [{ records }, preferred] = await Promise.all([
     kilnList('entries/published', { live: true, params: { 'filter[type_name]': AVAILABLE_TIME_TYPE } }),
     checkForm(),
   ]);
-  listCache = { at: Date.now(), entries: records };
-  return records;
+  listCache = { at: Date.now(), entries: records, preferred };
+  return listCache;
+}
+
+/** What the page needs to ask for a preferred time. */
+function preferredQuestion(preferred: PreferredTime | null, now: number) {
+  return preferred && { label: preferred.label, help: preferred.help, ...preferredTimeInput(preferred.limits, now) };
 }
 
 /** Staff must hear about each request, so don't take any if we can't email them. */
@@ -93,14 +100,15 @@ export const GET: APIRoute = async () => {
   if (!canAlertStaff()) return unavailable(new Error('email or rate limit is not configured'));
   try {
     const fresh = listCache && Date.now() - listCache.at < LIST_CACHE_MS;
-    const entries = fresh ? listCache!.entries : await loadEntries();
-    return json(200, { success: true, times: bookingTimes(entries, Date.now()) });
+    const { entries, preferred } = fresh ? listCache! : await load();
+    const now = Date.now();
+    return json(200, { success: true, times: bookingTimes(entries, now), preferred: preferredQuestion(preferred, now) });
   } catch (err) {
     return unavailable(err);
   }
 };
 
-type SaveResult = 'saved' | 'refused' | 'busy' | 'unconfirmed';
+type SaveResult = 'saved' | 'refused' | 'time-refused' | 'busy' | 'unconfirmed';
 
 /** Save once. Never retried: after a timeout, Kiln may already have saved it. */
 async function save(request: BookingRequest): Promise<SaveResult> {
@@ -113,8 +121,10 @@ async function save(request: BookingRequest): Promise<SaveResult> {
     });
     if (res.status === 429) return 'busy';
     // 404: the form was just turned off.
-    if (res.status === 422 || res.status === 404) return 'refused';
+    if (res.status === 404) return 'refused';
     const body: any = await res.json();
+    // Kiln's limits on the preferred time changed since we checked.
+    if (res.status === 422) return body?.errors?.preferred_time ? 'time-refused' : 'refused';
     // "held" means Kiln filed it as spam because verification was just turned on.
     return res.ok && body?.ok === true && body.challenge !== 'held' ? 'saved' : 'unconfirmed';
   } catch {
@@ -150,14 +160,20 @@ export const POST: APIRoute = async ({ request }) => {
   if (input?.leave_blank) return fail(400, 'refused');
 
   let times: BookingTime[];
+  let preferred: PreferredTime | null;
+  const now = Date.now();
   try {
-    times = bookingTimes(await loadEntries(), Date.now());
+    const loaded = await load();
+    times = bookingTimes(loaded.entries, now);
+    preferred = loaded.preferred;
   } catch (err) {
     return unavailable(err);
   }
 
-  const checked = checkBookingRequest(input, times);
-  if ('errors' in checked) return fail(422, 'check', { errors: checked.errors, times });
+  // So the page can redraw its choices after a problem.
+  const current = { times, preferred: preferredQuestion(preferred, now) };
+  const checked = checkBookingRequest(input, times, preferred, now);
+  if ('errors' in checked) return fail(422, 'check', { errors: checked.errors, ...current });
 
   const result = await save(checked.request);
   switch (result) {
@@ -167,6 +183,11 @@ export const POST: APIRoute = async ({ request }) => {
       // hear back.
       waitUntil(alertStaff());
       return json(200, { success: true });
+    case 'time-refused':
+      return fail(422, 'check', {
+        errors: { preferred_time: 'Please choose a different time.' },
+        ...current,
+      });
     case 'busy':
       return fail(503, 'busy');
     case 'refused':

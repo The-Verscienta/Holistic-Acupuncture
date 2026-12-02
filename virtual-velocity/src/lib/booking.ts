@@ -12,6 +12,9 @@ export const BOOKING_FORM_SLUG = 'new-patient-booking';
 /** The Kiln content type that holds the times. */
 export const AVAILABLE_TIME_TYPE = 'available_time';
 
+/** Optional Kiln form field: a time the patient would like instead. */
+export const PREFERRED_TIME_FIELD = 'preferred_time';
+
 /** Offered after the times, whenever there are any. */
 export const CONTACT_ME = 'None of these work. Please contact me.';
 
@@ -106,12 +109,33 @@ const FIELD_TYPES: Record<string, string[]> = {
 };
 const REQUIRED_FIELDS = ['name', 'phone', 'email', 'first_choice'];
 
+/** Kiln's limits on the preferred time (the field's `limits`), all optional. */
+export interface TimeLimits {
+  earliest_date?: string | null;
+  latest_date?: string | null;
+  earliest_time?: string | null;
+  latest_time?: string | null;
+  slot_minutes?: number | null;
+}
+
+/** The preferred-time question, as staff set it up in Kiln. */
+export interface PreferredTime {
+  label: string;
+  help: string;
+  limits: TimeLimits;
+}
+
 /**
- * Check the form's public schema. Throws if it isn't set up as we need: Kiln
- * silently drops fields it doesn't know, so a renamed `phone` would save
- * requests nobody could answer.
+ * Check the form's public schema, and return the preferred-time question if
+ * the form has one. Throws if the form isn't set up as we need: Kiln silently
+ * drops fields it doesn't know, so a renamed `phone` would save requests
+ * nobody could answer.
+ *
+ * `preferred_time` is optional because Kiln only has Date and time fields from
+ * 1.14.1. An older Kiln leaves the field out of the schema, and then we don't
+ * ask: it would drop the answer.
  */
-export function checkBookingForm(schema: any): void {
+export function checkBookingForm(schema: any): PreferredTime | null {
   const problems: string[] = [];
   const fields: any[] = Array.isArray(schema?.fields) ? schema.fields : [];
 
@@ -124,13 +148,97 @@ export function checkBookingForm(schema: any): void {
       problems.push(`${name} must be ${required ? 'required' : 'optional'}`);
     }
   }
+
+  const preferred = fields.find((f) => f?.name === PREFERRED_TIME_FIELD);
+  if (preferred) {
+    if (preferred.type !== 'datetime') problems.push(`${PREFERRED_TIME_FIELD} must be type datetime`);
+    else if (preferred.required) problems.push(`${PREFERRED_TIME_FIELD} must be optional`);
+    // Kiln can show or hide a field by an earlier answer. We decide that here.
+    else if (preferred.condition) problems.push(`${PREFERRED_TIME_FIELD} must have no condition`);
+  }
+
   for (const field of fields) {
-    if (!(field?.name in FIELD_TYPES)) problems.push(`unexpected field ${field?.name}`);
+    if (!(field?.name in FIELD_TYPES) && field?.name !== PREFERRED_TIME_FIELD) {
+      problems.push(`unexpected field ${field?.name}`);
+    }
   }
   // We don't send a token, so Kiln would hold every request as spam.
   if (schema?.challenge) problems.push('human verification must be off');
 
   if (problems.length) throw new Error(`Kiln form "${BOOKING_FORM_SLUG}": ${problems.join('; ')}`);
+  if (!preferred) return null;
+
+  const text = (value: unknown, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
+  return {
+    label: text(preferred.label) || 'Is there a time that would work for you?',
+    help: text(preferred.help_text),
+    limits: typeof preferred.limits === 'object' && preferred.limits !== null ? preferred.limits : {},
+  };
+}
+
+// --- Preferred time --------------------------------------------------------
+
+const DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const clockText = (hhmm: string) => {
+  const hour = Number(hhmm.slice(0, 2));
+  return `${hour % 12 || 12}:${hhmm.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}`;
+};
+const dateText = (iso: string) => longDay.format(Date.parse(`${iso}T12:00:00Z`));
+
+/** The clinic's date (YYYY-MM-DD) at a moment. */
+function clinicDate(at: number): string {
+  const parts = clinicClock.formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)!.value.padStart(2, '0');
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/**
+ * Why `value` (as a `datetime-local` input sends it, "2026-12-09T15:30") can't
+ * be the preferred time, or null if it can. Applies Kiln's limits, which Kiln
+ * checks again, and our own: at least MIN_NOTICE_HOURS from now.
+ */
+export function preferredTimeError(value: string, limits: TimeLimits, now: number): string | null {
+  const match = DATETIME_PATTERN.exec(value);
+  const at = match && clinicTime(...(match.slice(1).map(Number) as [number, number, number, number, number]));
+  if (!match || at == null) return 'Please choose a real date and time.';
+
+  const date = value.slice(0, 10);
+  const time = value.slice(11);
+  const { earliest_date, latest_date, earliest_time, latest_time, slot_minutes } = limits;
+
+  if (at < now + MIN_NOTICE_HOURS * HOUR_MS) {
+    return `Please choose a time at least ${MIN_NOTICE_HOURS} hours from now.`;
+  }
+  if (earliest_date && date < earliest_date) return `Please choose ${dateText(earliest_date)} or later.`;
+  if (latest_date && date > latest_date) return `Please choose ${dateText(latest_date)} or earlier.`;
+  if ((earliest_time && time < earliest_time) || (latest_time && time > latest_time)) {
+    if (earliest_time && latest_time) {
+      return `Please choose a time from ${clockText(earliest_time)} to ${clockText(latest_time)}.`;
+    }
+    return earliest_time
+      ? `Please choose ${clockText(earliest_time)} or later.`
+      : `Please choose ${clockText(latest_time!)} or earlier.`;
+  }
+  if (slot_minutes && (minutesOf(time) - minutesOf(earliest_time || '00:00')) % slot_minutes !== 0) {
+    return `Please choose a time in ${slot_minutes}-minute steps, starting from ${clockText(earliest_time || '00:00')}.`;
+  }
+  return null;
+}
+
+/**
+ * `min`, `max` and `step` for the browser's picker. The browser counts steps
+ * from `min`, so `min` is a whole day's earliest time, never "now". It can be
+ * a little early; the server checks the 24 hours.
+ */
+export function preferredTimeInput(limits: TimeLimits, now: number): { min: string; max?: string; step: number } {
+  const soonest = clinicDate(now + MIN_NOTICE_HOURS * HOUR_MS);
+  const day = limits.earliest_date && limits.earliest_date > soonest ? limits.earliest_date : soonest;
+  return {
+    min: `${day}T${limits.earliest_time || '00:00'}`,
+    ...(limits.latest_date && { max: `${limits.latest_date}T${limits.latest_time || '23:59'}` }),
+    step: (limits.slot_minutes || 1) * 60,
+  };
 }
 
 // --- Requests --------------------------------------------------------------
@@ -142,6 +250,7 @@ export interface BookingRequest {
   email: string;
   first_choice: string;
   backup_choice?: string;
+  preferred_time?: string;
 }
 
 export type BookingErrors = Partial<Record<keyof BookingRequest, string>>;
@@ -153,10 +262,16 @@ const PHONE_PATTERN = /^[0-9+() .-]{1,32}$/;
 
 export const TIME_GONE = 'That time is no longer listed. Please choose another.';
 
-/** Check a request against the current times. Anything but these five fields is ignored. */
+/**
+ * Check a request against the current times. Anything else is ignored. The
+ * preferred time is kept only with "contact me", and only if the form asks
+ * for it (`preferred`).
+ */
 export function checkBookingRequest(
   input: unknown,
-  times: BookingTime[]
+  times: BookingTime[],
+  preferred: PreferredTime | null = null,
+  now = Date.now()
 ): { request: BookingRequest } | { errors: BookingErrors } {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string).trim() : '');
@@ -189,8 +304,19 @@ export function checkBookingRequest(
   if (backup && !listed(backup)) errors.backup_choice = TIME_GONE;
   else if (backup && backup === first) errors.backup_choice = 'Please choose a different backup time.';
 
+  const wanted = contactOnly && preferred ? text(PREFERRED_TIME_FIELD) : '';
+  const wantedError = wanted && preferredTimeError(wanted, preferred!.limits, now);
+  if (wantedError) errors.preferred_time = wantedError;
+
   if (Object.keys(errors).length) return { errors };
   return {
-    request: { name, phone, email, first_choice: first, ...(backup && { backup_choice: backup }) },
+    request: {
+      name,
+      phone,
+      email,
+      first_choice: first,
+      ...(backup && { backup_choice: backup }),
+      ...(wanted && { preferred_time: wanted }),
+    },
   };
 }

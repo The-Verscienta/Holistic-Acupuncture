@@ -44,6 +44,22 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
       <p id="first_choice-error" class="hidden mt-2 text-sm text-error"></p>
     </fieldset>
 
+    <!-- Only with "None of these work", and only if the Kiln form asks for it -->
+    <div id="booking-preferred" class="hidden space-y-2">
+      <label for="preferred_time" id="preferred_time-label" class="block text-sm font-semibold text-charcoal"></label>
+      <p id="preferred_time-help" class="hidden text-sm text-gray-600"></p>
+      <input
+        type="datetime-local"
+        id="preferred_time"
+        name="preferred_time"
+        disabled
+        aria-describedby="preferred_time-help preferred_time-error"
+        class="w-full px-4 py-3 rounded-[var(--radius-md)] border border-gray-500 bg-warm-white focus:outline-none focus:border-sage-500 focus:ring-2 focus:ring-sage-500/20"
+      />
+      <p class="text-sm text-gray-600">Optional. We'll do our best to fit you in, and contact you either way.</p>
+      <p id="preferred_time-error" class="hidden text-sm text-error"></p>
+    </div>
+
     <div id="booking-backup" class="space-y-2">
       <label for="backup_choice" class="block text-sm font-semibold text-charcoal">Backup time (optional)</label>
       <select
@@ -118,6 +134,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
 
   const form = el<HTMLFormElement>('booking-form');
   const backup = el<HTMLSelectElement>('backup_choice');
+  const preferredInput = el<HTMLInputElement>('preferred_time');
   const submit = form.querySelector<HTMLButtonElement>('[data-booking-submit]')!;
   const submitLabel = submit.innerHTML;
 
@@ -129,7 +146,16 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     other: "We couldn't send your request. Please call",
   };
 
+  interface PreferredQuestion {
+    label: string;
+    help: string;
+    min: string;
+    max?: string;
+    step: number;
+  }
+
   let times: BookingTime[] = [];
+  let preferred: PreferredQuestion | null = null;
 
   const chosen = () => form.querySelector<HTMLInputElement>('input[name="first_choice"]:checked')?.value ?? '';
 
@@ -138,6 +164,22 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     show('booking-form', false);
     el('booking-unavailable-text').textContent = text;
     show('booking-unavailable');
+  }
+
+  /** The preferred-time question, only with "None of these work". Hidden fields aren't sent. */
+  function drawPreferred() {
+    const asked = preferred !== null && chosen() === CONTACT_ME;
+    show('booking-preferred', asked);
+    preferredInput.disabled = !asked;
+    if (!preferred) return;
+    // textContent, never innerHTML: this text comes from Kiln.
+    el('preferred_time-label').textContent = preferred.label;
+    el('preferred_time-help').textContent = preferred.help;
+    show('preferred_time-help', Boolean(preferred.help));
+    preferredInput.min = preferred.min;
+    preferredInput.step = String(preferred.step);
+    if (preferred.max) preferredInput.max = preferred.max;
+    else preferredInput.removeAttribute('max');
   }
 
   /** The backup list leaves out the first choice. */
@@ -169,8 +211,9 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
   }
 
   /** Show these times by day, keeping the patient's choices if they're still listed. */
-  function drawTimes(next: BookingTime[]) {
+  function drawTimes(next: BookingTime[], question: PreferredQuestion | null) {
     times = next;
+    preferred = question;
     if (!times.length) {
       showUnavailable('There are no times to request online right now.');
       return;
@@ -195,11 +238,12 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     });
     el('booking-times').replaceChildren(...groups, choice(CONTACT_ME, CONTACT_ME, first === CONTACT_ME));
     drawBackup();
+    drawPreferred();
     show('booking-loading', false);
     show('booking-form');
   }
 
-  const FIELDS = ['first_choice', 'backup_choice', 'name', 'phone', 'email'] as const;
+  const FIELDS = ['first_choice', 'backup_choice', 'preferred_time', 'name', 'phone', 'email'] as const;
 
   function showErrors(errors: BookingErrors) {
     let firstInvalid: HTMLElement | null = null;
@@ -210,7 +254,9 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
       note.classList.toggle('hidden', !message);
       for (const input of form.querySelectorAll<HTMLElement>(`[name="${field}"]`)) {
         input.setAttribute('aria-invalid', String(Boolean(message)));
-        if (field !== 'first_choice') input.setAttribute('aria-describedby', note.id);
+        if (field === 'backup_choice' || field === 'name' || field === 'phone' || field === 'email') {
+          input.setAttribute('aria-describedby', note.id);
+        }
         if (message) firstInvalid ??= input;
       }
     }
@@ -227,7 +273,8 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     try {
       const res = await fetch(URL_PATH, { cache: 'no-store', signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
       if (!res.ok) throw new Error();
-      drawTimes((await res.json()).times);
+      const result = await res.json();
+      drawTimes(result.times, result.preferred ?? null);
     } catch {
       showUnavailable("We can't show available times right now.");
     }
@@ -238,7 +285,10 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
   let locked = false;
 
   form.addEventListener('change', (event) => {
-    if ((event.target as HTMLInputElement).name === 'first_choice') drawBackup();
+    if ((event.target as HTMLInputElement).name === 'first_choice') {
+      drawBackup();
+      drawPreferred();
+    }
   });
 
   form.addEventListener('submit', async (event) => {
@@ -252,6 +302,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
 
     const body = Object.fromEntries(new FormData(form));
     if (body.first_choice === CONTACT_ME) delete body.backup_choice;
+    if (!body.preferred_time) delete body.preferred_time;
 
     try {
       const res = await fetch(URL_PATH, {
@@ -268,7 +319,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
         show('booking-success');
         el('booking-success-heading').focus();
       } else if (result.error === 'check') {
-        drawTimes(result.times);
+        drawTimes(result.times, result.preferred ?? null);
         showErrors(result.errors);
       } else {
         locked = result.error === 'unconfirmed';

@@ -7,7 +7,7 @@ New patients ask for a time on `/book` without making a Jane account. Staff book
 ## How it works
 
 1. Staff publish times in Kiln's **Available times** list. `/book` gets them from `GET /api/booking-request` and groups them by day.
-2. The patient sends a first choice, an optional backup, and their name, phone and email. There are no health questions.
+2. The patient sends a first choice, an optional backup, and their name, phone and email. If none of the times work, they can suggest a time of their own. There are no health questions.
 3. `POST /api/booking-request` checks the request against the times published right then, and saves it in a separate, private Kiln form. Patients only see "We got your request" after Kiln confirms it was saved.
 4. Staff get an email that says to check Kiln. **It never includes patient details.**
 
@@ -34,8 +34,9 @@ If it ever has to be recreated, you'll need a Kiln **admin** account. **Kiln mak
 | `email` | Email | Yes | |
 | `first_choice` | Single line text | Yes | The site checks it against the published times |
 | `backup_choice` | Single line text | No | The site checks this too |
+| `preferred_time` | Date and time | No | Optional field; see [A time of the patient's own](#a-time-of-the-patients-own) |
 
-Online requests stop, and patients are asked to call, if a field is missing, extra or set up differently. That's on purpose: Kiln drops fields it doesn't recognize, so a renamed `phone` would otherwise save requests without phone numbers.
+Online requests stop, and patients are asked to call, if a field is missing, extra or set up differently. The one exception is `preferred_time`, which can be left out. That's on purpose: Kiln drops fields it doesn't recognize, so a renamed `phone` would otherwise save requests without phone numbers.
 
 Privacy settings:
 
@@ -83,6 +84,26 @@ The site needs these machine names and field types. If a field is renamed, its t
 
 Kiln also gives each published time a simple public page. The site never uses it.
 
+## A time of the patient's own
+
+When a patient chooses "None of these work. Please contact me," `/book` can ask **"Is there a time that would work for you?"** It's optional. Staff get a time to offer instead of starting from scratch. **It isn't a booking, and the time may not be free**: Kiln only checks the limits below, not your calendar, days of the week or holidays.
+
+The question only appears if the Kiln form has a `preferred_time` field. Without one, the form works as before.
+
+**Add it only once Kiln runs v1.14.1 on every server.** Older versions don't have **Date and time** fields. During an update or after a rollback, Kiln leaves the field out and drops the answer, and then the site doesn't ask. Before rolling back to v1.13.x or earlier, delete the field: those versions fail to show a form that has one.
+
+To add it, open the form in Kiln's builder:
+
+1. Under **Add a field**, click **Date and time**.
+2. In **Field settings**, set **Machine name** to `preferred_time`, and leave **Required** unticked. Don't give it a condition: the site decides when to show it.
+3. **Label** and **Help text** appear on `/book` as you write them. For example: *Is there a time that would work for you?* and *We're open Monday to Thursday, 9 AM to 6 PM.* Say which days you're open, because Kiln can't refuse the others.
+4. Under **Limits**, tick **No past dates**. Set **Earliest time** and **Latest time** to the first and last time a first visit can **start**: with a 75-minute visit and a 7 PM close, the latest is 5:45 PM. Set **Slot length (minutes)** to 15 or 30.
+5. On the form's **General** tab, set **Time zone** to `America/Chicago` and save. **No past dates** uses it, and without it Kiln uses UTC.
+
+The site applies the same limits, plus its own rule that the time must be at least 24 hours away (`MIN_NOTICE_HOURS`). The picker on `/book` follows the limits too, so most patients can only choose allowed times. If Kiln still refuses a time, the patient is asked to choose another, and their other answers stay filled in.
+
+The time is saved exactly as picked, such as `2026-12-09T15:30`, which is 3:30 PM Central. It's only sent with "None of these work."
+
 ## Handle a request
 
 1. Open the form's **Entries** tab in Kiln. **Check the Spam entries too:** Kiln can mark a real request as spam, and deletes spam after 30 days.
@@ -120,7 +141,7 @@ The PDF is only the intake form. The clinic has these on paper, and they aren't 
 - [ ] The compliance adviser has confirmed how the clinic handles its Notice of Privacy Practices, and that the intake form's privacy wording is accurate. `/privacy` says patients can ask for the full notice.
 - [ ] Jane support has explained how to book without sending an account invitation, and what "Send manually" does to forms already sent.
 - [ ] `/privacy`, `/terms` and the FAQ match the new process. `/terms` still says "our online booking system".
-- [ ] The Available times list and the Kiln form are set up as above. The form is still inactive, and no webhook includes `form.submitted`. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
+- [ ] The Available times list and the Kiln form are set up as above, including `preferred_time` if you want it. The form is still inactive, and no webhook includes `form.submitted`. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
 
 **Turn it on**
 
