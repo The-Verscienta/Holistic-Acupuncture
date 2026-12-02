@@ -2,14 +2,17 @@
  * New-patient visit requests: the rules, with no network or page code, so
  * scripts/test-booking.js can test them. Setup: docs/BOOKING-REQUESTS.md.
  *
- * Staff keep the list of times in Kiln, as the options of the form's
- * `first_choice` field. A request does not reserve a time.
+ * Staff publish times in Kiln as "Available time" entries. Requests are saved
+ * separately, in a private Kiln form. A request does not reserve a time.
  */
 
 /** The Kiln form's slug. */
 export const BOOKING_FORM_SLUG = 'new-patient-booking';
 
-/** Optional extra option in Kiln. Must match exactly. */
+/** The Kiln content type that holds the times. */
+export const AVAILABLE_TIME_TYPE = 'available_time';
+
+/** Offered after the times, whenever there are any. */
 export const CONTACT_ME = 'None of these work. Please contact me.';
 
 /** Times sooner than this are hidden, so staff have time to confirm. */
@@ -19,34 +22,17 @@ const TIME_ZONE = 'America/Chicago';
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface BookingTime {
-  /** Exactly as written in Kiln, which only accepts its own options. */
+  /** What is saved in Kiln for staff to read, e.g. "Tue, Dec 8, 2026, 2:15 PM". */
   value: string;
-  /** e.g. "Tuesday, December 8 at 2:15 PM" */
-  label: string;
+  /** e.g. "Tuesday, December 8" */
+  day: string;
+  /** e.g. "2:15 PM" */
+  clock: string;
   /** Epoch ms. */
   at: number;
 }
 
-export interface BookingOptions {
-  times: BookingTime[];
-  /** Whether "please contact me" is offered. */
-  contactMe: boolean;
-}
-
 // --- Times -----------------------------------------------------------------
-
-const MONTHS = [
-  'january', 'february', 'march', 'april', 'may', 'june', 'july',
-  'august', 'september', 'october', 'november', 'december',
-];
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-
-const TIME_PATTERN =
-  /^(?:([a-z]+)\.?,?\s+)?([a-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})(?:,|\s+at)?\s+(\d{1,2}):(\d{2})\s*([ap])\.?m\.?$/i;
-
-/** Index of the name that `text` is, or shortens to 3+ letters ("Tue", "Sept"). */
-const nameIndex = (names: string[], text: string) =>
-  text.length < 3 ? -1 : names.findIndex((name) => name.startsWith(text.toLowerCase()));
 
 const clinicClock = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE,
@@ -72,52 +58,40 @@ function clinicTime(year: number, month: number, day: number, hour: number, minu
   return null;
 }
 
-const labelDay = new Intl.DateTimeFormat('en-US', {
-  timeZone: TIME_ZONE,
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-});
+const format = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, ...options });
+const longDay = format({ weekday: 'long', month: 'long', day: 'numeric' });
+const shortDay = format({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
- * Read a time staff typed, e.g. "Tue, Dec 8, 2026, 2:15 PM". The weekday is
- * optional, but a wrong one means there's a typo somewhere, so the whole time
- * is rejected. So are dates that don't exist.
+ * Read an entry's `visit_date` ("2026-12-08") and `start_time` ("14:15").
+ * Neither has a time zone in Kiln, so they always mean the clinic's clock.
+ * Null if either is missing, malformed or doesn't exist (e.g. February 30).
  */
-export function parseBookingTime(value: string): BookingTime | null {
-  const match = TIME_PATTERN.exec(value.trim());
-  if (!match) return null;
-  const [, weekday, monthName, dayText, yearText, hourText, minuteText, half] = match;
+export function parseBookingTime(date: unknown, time: unknown): BookingTime | null {
+  const d = typeof date === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = typeof time === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!d || !t) return null;
 
-  const month = nameIndex(MONTHS, monthName) + 1;
-  const [year, day, hour12, minute] = [yearText, dayText, hourText, minuteText].map(Number);
-  if (!month || hour12 < 1 || hour12 > 12 || minute > 59) return null;
-
-  if (weekday) {
-    const actual = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    if (nameIndex(WEEKDAYS, weekday) !== actual) return null;
-  }
-
-  const hour = (hour12 % 12) + (half.toLowerCase() === 'p' ? 12 : 0);
+  const [year, month, day] = d.slice(1).map(Number);
+  const [hour, minute] = t.slice(1).map(Number);
   const at = clinicTime(year, month, day, hour, minute);
   if (at === null) return null;
 
-  const clock = `${hour12}:${minuteText} ${half.toUpperCase()}M`;
-  return { value, label: `${labelDay.format(at)} at ${clock}`, at };
+  const clock = `${hour % 12 || 12}:${t[2]} ${hour < 12 ? 'AM' : 'PM'}`;
+  return { value: `${shortDay.format(at)}, ${clock}`, day: longDay.format(at), clock, at };
 }
 
-/** The options patients can choose now: valid, far enough ahead, in order, no repeats. */
-export function bookingOptions(options: string[], now: number): BookingOptions {
+/** The times patients can choose now: valid, far enough ahead, in order, no repeats. */
+export function bookingTimes(entries: Array<{ attributes?: any }>, now: number): BookingTime[] {
   const earliest = now + MIN_NOTICE_HOURS * HOUR_MS;
   const byMoment = new Map<number, BookingTime>();
-  for (const option of options) {
-    const time = parseBookingTime(option);
-    if (time && time.at >= earliest && !byMoment.has(time.at)) byMoment.set(time.at, time);
+  for (const { attributes } of entries) {
+    const fields = attributes?.custom_fields;
+    const time = parseBookingTime(fields?.visit_date, fields?.start_time);
+    if (time && time.at >= earliest) byMoment.set(time.at, time);
   }
-  return {
-    times: [...byMoment.values()].sort((a, b) => a.at - b.at),
-    contactMe: options.includes(CONTACT_ME),
-  };
+  return [...byMoment.values()].sort((a, b) => a.at - b.at);
 }
 
 // --- The Kiln form ---------------------------------------------------------
@@ -126,18 +100,18 @@ const FIELD_TYPES: Record<string, string[]> = {
   name: ['string'],
   phone: ['phone'],
   email: ['email'],
-  first_choice: ['select', 'radio'],
-  // Free text, so staff only keep one list of times. We check it against that list.
+  // Text, because Kiln can't check these against the published times. We do.
+  first_choice: ['string'],
   backup_choice: ['string'],
 };
 const REQUIRED_FIELDS = ['name', 'phone', 'email', 'first_choice'];
 
 /**
- * Check the form's public schema and return its time options. Throws if the
- * form isn't set up as we need: Kiln silently drops fields it doesn't know, so
- * a renamed `phone` would save requests nobody could answer.
+ * Check the form's public schema. Throws if it isn't set up as we need: Kiln
+ * silently drops fields it doesn't know, so a renamed `phone` would save
+ * requests nobody could answer.
  */
-export function readBookingForm(schema: any): string[] {
+export function checkBookingForm(schema: any): void {
   const problems: string[] = [];
   const fields: any[] = Array.isArray(schema?.fields) ? schema.fields : [];
 
@@ -157,9 +131,6 @@ export function readBookingForm(schema: any): string[] {
   if (schema?.challenge) problems.push('human verification must be off');
 
   if (problems.length) throw new Error(`Kiln form "${BOOKING_FORM_SLUG}": ${problems.join('; ')}`);
-
-  const options = fields.find((f) => f.name === 'first_choice').options;
-  return Array.isArray(options) ? options.filter((o) => typeof o === 'string') : [];
 }
 
 // --- Requests --------------------------------------------------------------
@@ -182,14 +153,14 @@ const PHONE_PATTERN = /^[0-9+() .-]{1,32}$/;
 
 export const TIME_GONE = 'That time is no longer listed. Please choose another.';
 
-/** Check a request against the current options. Anything but these five fields is ignored. */
+/** Check a request against the current times. Anything but these five fields is ignored. */
 export function checkBookingRequest(
   input: unknown,
-  { times, contactMe }: BookingOptions
+  times: BookingTime[]
 ): { request: BookingRequest } | { errors: BookingErrors } {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string).trim() : '');
-  // Option values must reach Kiln unchanged.
+  // Must match a listed time exactly.
   const option = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '');
   const listed = (value: string) => times.some((time) => time.value === value);
 
@@ -210,7 +181,7 @@ export function checkBookingRequest(
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) errors.email = 'Please enter a valid email address.';
 
   const first = option('first_choice');
-  const contactOnly = contactMe && first === CONTACT_ME;
+  const contactOnly = first === CONTACT_ME;
   if (!first) errors.first_choice = 'Please choose a time.';
   else if (!contactOnly && !listed(first)) errors.first_choice = TIME_GONE;
 

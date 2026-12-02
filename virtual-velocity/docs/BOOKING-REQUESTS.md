@@ -6,16 +6,16 @@ New patients ask for a time on `/book` without making a Jane account. Staff book
 
 ## How it works
 
-1. `/book` gets its times from `GET /api/booking-request`, which reads them from a Kiln form.
+1. Staff publish times in Kiln's **Available times** list. `/book` gets them from `GET /api/booking-request` and groups them by day.
 2. The patient sends a first choice, an optional backup, and their name, phone and email. There are no health questions.
-3. `POST /api/booking-request` checks the request against the current list and saves it in Kiln. Patients only see "We got your request" after Kiln confirms it was saved.
+3. `POST /api/booking-request` checks the request against the times published right then, and saves it in a separate, private Kiln form. Patients only see "We got your request" after Kiln confirms it was saved.
 4. Staff get an email that says to check Kiln. **It never includes patient details.**
 
 | If this happens | The patient sees |
 |---|---|
-| Kiln is down, its form is set up wrong, or email or the rate limit isn't configured | Please call |
+| Kiln is down, its form is inactive or set up wrong, or email or the rate limit isn't configured | Please call |
 | No times are left | Please call |
-| A chosen time was removed | Choose another (their details are kept) |
+| A chosen time was unpublished | Choose another (their details are kept) |
 | Kiln doesn't confirm it saved the request | Don't send it again; call to check. Staff are emailed too, because it may have been saved. |
 | The staff email fails | "We got your request". The error is logged. The page says to call if they don't hear back by the end of the next business day. |
 
@@ -23,7 +23,7 @@ Requests are never retried automatically, because that could save them twice.
 
 ## Set up the Kiln form
 
-The clinic's form, **New Patient Visit Request**, was set up on December 1, 2026. It's **inactive** and has no real times. **Keep it inactive until launch** (see [Turn it on](#launch-checklist)).
+The clinic's form, **New Patient Visit Request**, was set up on December 1, 2026. It's **inactive**. **Keep it inactive until launch** (see [Turn it on](#launch-checklist)).
 
 If it ever has to be recreated, you'll need a Kiln **admin** account. **Kiln makes new forms active, and so public, right away:** before adding any fields, untick **Active** on the **General** tab and save. Use the slug **`new-patient-booking`** and exactly these fields:
 
@@ -32,8 +32,8 @@ If it ever has to be recreated, you'll need a Kiln **admin** account. **Kiln mak
 | `name` | Single line text | Yes | |
 | `phone` | Phone | Yes | |
 | `email` | Email | Yes | |
-| `first_choice` | Dropdown or Radio buttons | Yes | Its options are the list of times. Replace Kiln's sample options. Kiln needs at least one, so until there are real times, use `None of these work. Please contact me.` |
-| `backup_choice` | Single line text | No | The site checks it against the list of times |
+| `first_choice` | Single line text | Yes | The site checks it against the published times |
+| `backup_choice` | Single line text | No | The site checks this too |
 
 Online requests stop, and patients are asked to call, if a field is missing, extra or set up differently. That's on purpose: Kiln drops fields it doesn't recognize, so a renamed `phone` would otherwise save requests without phone numbers.
 
@@ -44,30 +44,51 @@ Privacy settings:
 - **Human verification:** off. The site doesn't support it, so online requests would stop.
 - **Webhooks** (`/editor/webhooks`): don't send `form.submitted` anywhere. It includes the patient's details, and Kiln keeps a copy in its delivery log for 30 days. **Kiln selects this event by default when you add a webhook, so untick it every time.** On December 1, 2026, neither of the two existing webhooks included it. Check again before launch.
 
-While the form is active, Kiln's own page for it (`/forms/new-patient-booking`) and its API are public too. Requests sent there skip this site's checks and **don't email staff**, so don't share that link, and check Entries regularly.
+While the form is active, Kiln's own page for it (`/forms/new-patient-booking`) and its API are public too. Requests sent there skip this site's checks, so they can ask for any time, and **don't email staff**, so don't share that link, and check Entries regularly.
 
 ## Update the times
 
-Edit the options of `first_choice`, one per line. Always include the year:
+Times are in Kiln's **Available times** list. **They're public once published, so never add patient names, notes or any other content.**
 
-```text
-Tue, Dec 8, 2026, 2:15 PM
-Thu, Dec 10, 2026, 6:15 PM
-None of these work. Please contact me.
-```
+**To add a time:**
 
-- Times are in Central Time. The weekday is optional, but **if it doesn't match the date, the time is hidden**.
-- Hidden automatically: past times, times less than 24 hours away (`MIN_NOTICE_HOURS` in `src/lib/booking.ts`), repeats, and anything that can't be read as a time. After editing, check `/book`.
-- The last line is optional and must match exactly. It only shows when at least one time does.
-- Changes show up within about 30 seconds.
-- **Remove a time as soon as it's booked in Jane**, whoever booked it.
+1. In Kiln's **Content**, create a new **Available time**. Leave the title blank and click **Save draft**. If you see "Untitled available_time," that's expected for now.
+2. Under **Custom fields**, choose the **Date** and **Start time**. Use Milwaukee (Central) time. The site adjusts for daylight saving time.
+3. Click **Save draft**. The title changes to the date and time, such as `2026-12-08 14:15`. Check that it's right.
+4. Click **Publish now**, then check `/book`.
+
+**To remove a time**, open it and click **Unpublish**. Do this **as soon as it's booked in Jane**, whoever booked it. To change a time, unpublish it and add a new one.
+
+- Published and unpublished times can take about 30 seconds to update on `/book`. Pages that are already open don't update, but each request is checked against the times published when it's sent.
+- The site hides past times, times less than 24 hours away (`MIN_NOTICE_HOURS` in `src/lib/booking.ts`), and repeats. To keep the list tidy, unpublish old times and move them to the trash.
+- "None of these work. Please contact me." appears after the times. If there are no times to show, `/book` asks patients to call instead.
+- **Publishing and unpublishing need an admin account by default.** Kiln can let editors do both, but that setting covers all the content they can edit, not just this list. Reading requests always needs an admin account.
+
+### How the list is set up
+
+It's a custom content type, created in `/editor/types` on December 1, 2026:
+
+| Setting | Value |
+|---|---|
+| Machine name | `available_time` (`AVAILABLE_TIME_TYPE` in `src/lib/booking.ts`) |
+| URL segment | `available-times` |
+| Title template | `{{ field.visit_date }} {{ field.start_time }}` |
+| Public index of published entries | Off |
+| New entries: noindex and nofollow | On |
+| Fields | `visit_date` (**Date**) and `start_time` (**Time of day**), both required |
+
+The site needs these machine names and field types. If a field is renamed, its times are hidden.
+
+**Don't switch to Kiln's "Date & time range" field.** If its time zone is left blank, it uses Kiln's default, which is UTC unless that's been changed. A 2:15 PM visit would then be saved as 2:15 PM UTC, which is 8:15 AM here in winter. It would also make each time an event, which Kiln can include in its public calendar feeds.
+
+Kiln also gives each published time a simple public page. The site never uses it.
 
 ## Handle a request
 
 1. Open the form's **Entries** tab in Kiln. **Check the Spam entries too:** Kiln can mark a real request as spam, and deletes spam after 30 days.
 2. Check that the time is still free in Jane.
 3. Book the visit in Jane. **Don't use Save & Send Welcome Email**, which invites the patient to create an account.
-4. Remove the time from the list.
+4. Unpublish the time in Kiln, if you haven't already.
 5. Contact the patient to confirm, and tell them how to get the printable forms.
 6. Mark the entry reviewed, then delete it on your deletion schedule. Kiln keeps entries that aren't spam until someone deletes them. Backups may keep copies longer.
 
@@ -99,11 +120,11 @@ The PDF is only the intake form. The clinic has these on paper, and they aren't 
 - [ ] The compliance adviser has confirmed how the clinic handles its Notice of Privacy Practices, and that the intake form's privacy wording is accurate. `/privacy` says patients can ask for the full notice.
 - [ ] Jane support has explained how to book without sending an account invitation, and what "Send manually" does to forms already sent.
 - [ ] `/privacy`, `/terms` and the FAQ match the new process. `/terms` still says "our online booking system".
-- [ ] The Kiln form is set up as above and still inactive, and no webhook includes `form.submitted`. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
+- [ ] The Available times list and the Kiln form are set up as above. The form is still inactive, and no webhook includes `form.submitted`. `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` are set on the Worker, and staff check that inbox. `RESEND_FROM_EMAIL` uses a verified domain.
 
 **Turn it on**
 
-1. In Kiln, add the real times to `first_choice` (see [Update the times](#update-the-times)). Then tick **Active** on the form's **General** tab and save. This also makes Kiln's own form page public, so go straight to the next step.
+1. In Kiln, publish the real times (see [Update the times](#update-the-times)). They're public right away. Then tick **Active** on the form's **General** tab and save. This also makes Kiln's own form page public, so go straight to the next step.
 2. In Cloudflare, go to the Worker's **Builds** settings and set the **build** variable `BOOKING_REQUESTS_ENABLED=true`. A runtime variable won't work. Then rebuild. Builds of other branches may use it too, and would save to the same Kiln form. If you do this before step 1, `/book` asks patients to call.
 3. On the live site, send a request with made-up details. Check that it's in Kiln and that the email has no patient details. Then delete it.
 4. Check for tracking: with the browser's network panel open, load `/book`, fill in the form and send it. Nothing should go to Google, Meta or `/cdn-cgi/zaraz`. Delete this request too.
@@ -126,4 +147,4 @@ The endpoint only accepts JSON sent from this site. It limits request size, has 
 
 ## Test
 
-`npm run test:booking` tests the rules for times, the form setup and patient details (Node 22.18+). To try the page locally, set `BOOKING_REQUESTS_ENABLED=true` in `.env`, and set `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` in `.dev.vars`. **Point `KILN_API_URL` at a test Kiln, never the live one:** requests sent from your computer are really saved. Use made-up details.
+`npm run test:booking` tests the rules for times (including daylight saving time), the form setup and patient details (Node 22.18+). To try the page locally, set `BOOKING_REQUESTS_ENABLED=true` in `.env`, and set `RESEND_API_KEY` and `PUBLIC_ADMIN_EMAIL` in `.dev.vars`. **Point `KILN_API_URL` at a test Kiln, never the live one:** requests sent from your computer are really saved. Use made-up details.

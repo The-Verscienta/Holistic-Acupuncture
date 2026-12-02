@@ -40,7 +40,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
       <legend class="block text-sm font-semibold text-charcoal mb-2">
         Which time would you like? <span class="text-error">*</span>
       </legend>
-      <div id="booking-times" class="space-y-2"></div>
+      <div id="booking-times" class="space-y-4"></div>
       <p id="first_choice-error" class="hidden mt-2 text-sm text-error"></p>
     </fieldset>
 
@@ -105,11 +105,13 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
 </div>
 
 <script>
-  import { CONTACT_ME, type BookingErrors, type BookingOptions } from '../lib/booking';
+  import { CONTACT_ME, type BookingErrors, type BookingTime } from '../lib/booking';
 
   const URL_PATH = '/api/booking-request';
-  // Longer than the server takes to check the form and save (10 seconds each).
-  const SEND_TIMEOUT_MS = 30_000;
+  // Longer than the server's usual worst case: retrying the list of times
+  // (about 20 seconds), then saving (10).
+  const LOAD_TIMEOUT_MS = 25_000;
+  const SEND_TIMEOUT_MS = 45_000;
 
   const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const show = (id: string, visible = true) => el(id).classList.toggle('hidden', !visible);
@@ -127,7 +129,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     other: "We couldn't send your request. Please call",
   };
 
-  let options: BookingOptions = { times: [], contactMe: false };
+  let times: BookingTime[] = [];
 
   const chosen = () => form.querySelector<HTMLInputElement>('input[name="first_choice"]:checked')?.value ?? '';
 
@@ -143,42 +145,55 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
     const first = chosen();
     const previous = backup.value;
     backup.replaceChildren(new Option('No backup time', ''));
-    for (const { value, label } of options.times) {
-      if (value !== first) backup.add(new Option(label, value, false, value === previous));
+    for (const { value, day, clock } of times) {
+      if (value !== first) backup.add(new Option(`${day} at ${clock}`, value, false, value === previous));
     }
     show('booking-backup', first !== CONTACT_ME && backup.options.length > 1);
   }
 
-  /** Show these options, keeping the patient's choices if they're still listed. */
-  function drawOptions(next: BookingOptions) {
-    options = next;
-    if (!options.times.length) {
+  function choice(value: string, label: string, checked: boolean) {
+    const row = document.createElement('label');
+    row.className =
+      'flex items-center gap-3 min-h-12 px-4 py-3 rounded-[var(--radius-md)] border border-gray-500 bg-warm-white cursor-pointer has-checked:border-sage-600 has-checked:bg-sage-100 has-focus-visible:ring-2 has-focus-visible:ring-sage-500';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'first_choice';
+    input.value = value;
+    input.required = true;
+    input.checked = checked;
+    input.className = 'w-5 h-5 shrink-0 accent-sage-600';
+    const text = document.createElement('span');
+    text.textContent = label;
+    row.append(input, text);
+    return row;
+  }
+
+  /** Show these times by day, keeping the patient's choices if they're still listed. */
+  function drawTimes(next: BookingTime[]) {
+    times = next;
+    if (!times.length) {
       showUnavailable('There are no times to request online right now.');
       return;
     }
     const first = chosen();
-    const choices = options.times.map(({ value, label }) => ({ value, label }));
-    if (options.contactMe) choices.push({ value: CONTACT_ME, label: CONTACT_ME });
+    const days = new Map<string, BookingTime[]>();
+    for (const time of times) days.set(time.day, [...(days.get(time.day) ?? []), time]);
 
-    el('booking-times').replaceChildren(
-      ...choices.map(({ value, label }) => {
-        const row = document.createElement('label');
-        row.className =
-          'flex items-center gap-3 min-h-12 px-4 py-3 rounded-[var(--radius-md)] border border-gray-500 bg-warm-white cursor-pointer has-checked:border-sage-600 has-checked:bg-sage-100 has-focus-visible:ring-2 has-focus-visible:ring-sage-500';
-        const input = document.createElement('input');
-        input.type = 'radio';
-        input.name = 'first_choice';
-        input.value = value;
-        input.required = true;
-        input.checked = value === first;
-        input.className = 'w-5 h-5 shrink-0 accent-sage-600';
-        // textContent, never innerHTML: this text comes from Kiln.
-        const text = document.createElement('span');
-        text.textContent = label;
-        row.append(input, text);
-        return row;
-      })
-    );
+    const groups = [...days].map(([day, dayTimes], i) => {
+      const group = document.createElement('div');
+      group.setAttribute('role', 'group');
+      const heading = document.createElement('p');
+      heading.id = `booking-day-${i}`;
+      heading.className = 'mb-2 font-semibold text-sage-700';
+      heading.textContent = day;
+      group.setAttribute('aria-labelledby', heading.id);
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-2 sm:grid-cols-3 gap-2';
+      grid.append(...dayTimes.map(({ value, clock }) => choice(value, clock, value === first)));
+      group.append(heading, grid);
+      return group;
+    });
+    el('booking-times').replaceChildren(...groups, choice(CONTACT_ME, CONTACT_ME, first === CONTACT_ME));
     drawBackup();
     show('booking-loading', false);
     show('booking-form');
@@ -210,9 +225,9 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
   async function load() {
     show('booking-loading');
     try {
-      const res = await fetch(URL_PATH, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(URL_PATH, { cache: 'no-store', signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
       if (!res.ok) throw new Error();
-      drawOptions(await res.json());
+      drawTimes((await res.json()).times);
     } catch {
       showUnavailable("We can't show available times right now.");
     }
@@ -253,7 +268,7 @@ const phoneLink = 'font-semibold text-sage-700 underline whitespace-nowrap';
         show('booking-success');
         el('booking-success-heading').focus();
       } else if (result.error === 'check') {
-        drawOptions(result.options);
+        drawTimes(result.times);
         showErrors(result.errors);
       } else {
         locked = result.error === 'unconfirmed';

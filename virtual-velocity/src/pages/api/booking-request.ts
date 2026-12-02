@@ -19,17 +19,17 @@ import {
 } from 'astro:env/server';
 import { env, waitUntil } from 'cloudflare:workers';
 import {
+  AVAILABLE_TIME_TYPE,
   BOOKING_FORM_SLUG,
-  TIME_GONE,
-  bookingOptions,
+  bookingTimes,
+  checkBookingForm,
   checkBookingRequest,
-  readBookingForm,
-  type BookingOptions,
   type BookingRequest,
+  type BookingTime,
 } from '../../lib/booking';
 import { getAllowedOrigins } from '../../lib/config';
 import { sendBookingRequestAlert } from '../../lib/email';
-import { kilnBaseUrl } from '../../lib/kiln';
+import { kilnBaseUrl, kilnList, type JsonApiResource } from '../../lib/kiln';
 import { validateOriginList } from '../../lib/sanitize';
 
 export const prerender = false;
@@ -56,15 +56,27 @@ const formUrl = () => `${kilnBaseUrl()}/api/forms/${BOOKING_FORM_SLUG}`;
 // Only for showing the list. Keeps page views from using up Kiln's rate limit;
 // a POST always checks the current list.
 const LIST_CACHE_MS = 30_000;
-let listCache: { at: number; options: string[] } | undefined;
+let listCache: { at: number; entries: JsonApiResource[] } | undefined;
 
-/** The options in the Kiln form. Throws if Kiln is down or the form isn't set up right. */
-async function loadOptions(): Promise<string[]> {
+/** Throws unless the form is active and set up right. */
+async function checkForm(): Promise<void> {
   const res = await fetch(formUrl(), { signal: AbortSignal.timeout(KILN_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Kiln form "${BOOKING_FORM_SLUG}": status ${res.status}`);
-  const options = readBookingForm(await res.json());
-  listCache = { at: Date.now(), options };
-  return options;
+  checkBookingForm(await res.json());
+}
+
+/**
+ * The published times, if the form can take requests. Throws if Kiln is down
+ * or the form isn't ready. Never falls back to saved times like the blog does:
+ * they may already be taken.
+ */
+async function loadEntries(): Promise<JsonApiResource[]> {
+  const [{ records }] = await Promise.all([
+    kilnList('entries/published', { live: true, params: { 'filter[type_name]': AVAILABLE_TIME_TYPE } }),
+    checkForm(),
+  ]);
+  listCache = { at: Date.now(), entries: records };
+  return records;
 }
 
 /** Staff must hear about each request, so don't take any if we can't email them. */
@@ -81,14 +93,14 @@ export const GET: APIRoute = async () => {
   if (!canAlertStaff()) return unavailable(new Error('email or rate limit is not configured'));
   try {
     const fresh = listCache && Date.now() - listCache.at < LIST_CACHE_MS;
-    const options = fresh ? listCache!.options : await loadOptions();
-    return json(200, { success: true, ...bookingOptions(options, Date.now()) });
+    const entries = fresh ? listCache!.entries : await loadEntries();
+    return json(200, { success: true, times: bookingTimes(entries, Date.now()) });
   } catch (err) {
     return unavailable(err);
   }
 };
 
-type SaveResult = 'saved' | 'time-gone' | 'refused' | 'busy' | 'unconfirmed';
+type SaveResult = 'saved' | 'refused' | 'busy' | 'unconfirmed';
 
 /** Save once. Never retried: after a timeout, Kiln may already have saved it. */
 async function save(request: BookingRequest): Promise<SaveResult> {
@@ -100,9 +112,9 @@ async function save(request: BookingRequest): Promise<SaveResult> {
       signal: AbortSignal.timeout(KILN_TIMEOUT_MS),
     });
     if (res.status === 429) return 'busy';
+    // 404: the form was just turned off.
+    if (res.status === 422 || res.status === 404) return 'refused';
     const body: any = await res.json();
-    if (res.status === 422) return body?.errors?.first_choice ? 'time-gone' : 'refused';
-    if (res.status === 404) return 'refused';
     // "held" means Kiln filed it as spam because verification was just turned on.
     return res.ok && body?.ok === true && body.challenge !== 'held' ? 'saved' : 'unconfirmed';
   } catch {
@@ -137,15 +149,15 @@ export const POST: APIRoute = async ({ request }) => {
   // to know that nothing was sent.
   if (input?.leave_blank) return fail(400, 'refused');
 
-  let options: BookingOptions;
+  let times: BookingTime[];
   try {
-    options = bookingOptions(await loadOptions(), Date.now());
+    times = bookingTimes(await loadEntries(), Date.now());
   } catch (err) {
     return unavailable(err);
   }
 
-  const checked = checkBookingRequest(input, options);
-  if ('errors' in checked) return fail(422, 'check', { errors: checked.errors, options });
+  const checked = checkBookingRequest(input, times);
+  if ('errors' in checked) return fail(422, 'check', { errors: checked.errors, times });
 
   const result = await save(checked.request);
   switch (result) {
@@ -155,13 +167,6 @@ export const POST: APIRoute = async ({ request }) => {
       // hear back.
       waitUntil(alertStaff());
       return json(200, { success: true });
-    case 'time-gone':
-      // Removed from Kiln between our check and saving.
-      listCache = undefined;
-      return fail(422, 'check', {
-        errors: { first_choice: TIME_GONE },
-        options: { ...options, times: options.times.filter((t) => t.value !== checked.request.first_choice) },
-      });
     case 'busy':
       return fail(503, 'busy');
     case 'refused':
