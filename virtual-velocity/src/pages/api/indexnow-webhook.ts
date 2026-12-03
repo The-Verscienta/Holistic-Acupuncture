@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { INDEXNOW_WEBHOOK_SECRET } from 'astro:env/server';
 import { checkBodySize } from '../../lib/sanitize';
-import { clearListCache } from '../../lib/kilnQueries';
+import { expireLiveLists } from '../../lib/kilnLive';
 
 export const prerender = false;
 
@@ -143,7 +143,7 @@ export const POST: APIRoute = async ({ request, cache }) => {
   // are logged, not returned: entries still expire on their own (maxAge), and
   // a non-2xx would make Kiln retry the IndexNow submission too.
   if (type === 'post') {
-    clearListCache();
+    expireLiveLists();
     if (cache.enabled) {
       try {
         await cache.invalidate({ tags: ['blog'] });

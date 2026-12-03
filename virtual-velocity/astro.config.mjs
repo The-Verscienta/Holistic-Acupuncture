@@ -9,6 +9,8 @@ export default defineConfig({
   site: 'https://holisticacupuncture.net',
   integrations: [
     sitemap({
+      // Utility, thank-you and error pages are noindex (BaseLayout `noindex`).
+      filter: (page) => !/^\/(unavailable|components|contact-success|404)\/?$/.test(new URL(page).pathname),
       // Blog posts are SSR; their prerendered shadow copies (see
       // src/pages/search-index/blog/[slug].astro) stand in at the real URL.
       serialize(item) {
@@ -29,6 +31,11 @@ export default defineConfig({
       // Kiln CMS base URL. Same value at build (SSG) and request time (SSR blog,
       // /api/search), so it is inlined; a bare host is tolerated by kilnBaseUrl().
       KILN_API_URL: envField.string({ context: 'server', access: 'public' }),
+
+      // Show the visit request form on /book instead of the Jane link. Inlined at
+      // build time, so changing it needs a new build. Before turning it on, finish
+      // the launch steps in docs/BOOKING-REQUESTS.md.
+      BOOKING_REQUESTS_ENABLED: envField.boolean({ context: 'server', access: 'public', default: false }),
 
       RESEND_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Not secret, but set as Worker runtime vars (keep_vars): read at request time.
@@ -81,7 +88,7 @@ export default defineConfig({
     provider: memoryCache({ max: 200, query: { include: ['page', 'category'] } }),
   },
   routeRules: {
-    // Same 5 min as the post-list cache in src/lib/kilnQueries.ts.
+    // Same 5 min as the post-list cache in src/lib/kilnLive.ts.
     '/blog': { maxAge: 300, tags: ['blog'] },
     // Shorter: post bodies were fetched fresh per request before this.
     '/blog/[slug]': { maxAge: 120, tags: ['blog'] },
@@ -96,6 +103,8 @@ export default defineConfig({
   session: false,
   vite: {
     plugins: [tailwindcss()],
+    // Timestamps the Kiln snapshot (src/pages/kiln-snapshot/).
+    define: { 'import.meta.env.BUILD_STARTED_AT': String(Date.now()) },
     build: {
       // Enable CSS code splitting for better caching
       cssCodeSplit: true,

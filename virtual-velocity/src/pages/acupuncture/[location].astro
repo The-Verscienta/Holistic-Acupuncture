@@ -19,7 +19,7 @@ const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination_place_
 // Bing warns on <title> over 70 chars (Google truncates around 60). The
 // location titles already lead with "Acupuncture", so brand with the practice
 // name instead — and only when it fits the 60-char budget.
-const TITLE_SUFFIX = ' | Holistic Health Associates';
+const TITLE_SUFFIX = ' | Milwaukee Acupuncture';
 const metaTitle =
   loc.metaTitle.length + TITLE_SUFFIX.length <= 60 ? `${loc.metaTitle}${TITLE_SUFFIX}` : loc.metaTitle;
 ---

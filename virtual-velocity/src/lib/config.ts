@@ -6,17 +6,29 @@
 
 import { PUBLIC_JANE_BOOKING_URL, PUBLIC_APP_URL } from 'astro:env/client';
 
-// Jane App booking URL (PUBLIC_JANE_BOOKING_URL; default set in astro.config.mjs)
-export const JANE_BOOKING_URL = PUBLIC_JANE_BOOKING_URL;
+// Opens Jane with "Initial Evaluation/First Visit" already selected. Only new
+// patients book online; returning patients call. The IDs come from Jane: if that
+// treatment is recreated there, select it on the booking site and copy the new
+// path from the address bar. Base URL: PUBLIC_JANE_BOOKING_URL (astro.config.mjs).
+export const JANE_FIRST_VISIT_URL = new URL('/#/staff_member/1/treatment/2', PUBLIC_JANE_BOOKING_URL).href;
+
+// Blank new-patient forms to print, e.g. '/forms/new-patient-forms.pdf' for
+// public/forms/new-patient-forms.pdf. Null hides the links. The file is public:
+// it must be blank.
+export const PRINTABLE_FORMS_URL: string | null = '/forms/new-patient-forms.pdf';
 
 // Internal booking interstitial. All in-site "Book" CTAs point here; the /book
-// page itself is the only place that links out to JANE_BOOKING_URL (new tab).
+// page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab),
+// unless it shows the visit request form instead (BOOKING_REQUESTS_ENABLED).
 export const BOOK_PATH = '/book';
 
 // Site info
 export const SITE_NAME = 'Acupuncture & Holistic Health Associates';
 export const SITE_URL = 'https://holisticacupuncture.net';
-export const DEFAULT_OG_IMAGE = '/images/default-og.jpg';
+// 1200×630 (1.91:1), the size Facebook/LinkedIn/X crop to. Made from
+// default-og.jpg (1200×896) by scripts/make-default-og.js.
+export const DEFAULT_OG_IMAGE = '/images/default-og-1200x630.jpg';
+export const DEFAULT_OG_IMAGE_SIZE = { width: 1200, height: 630 };
 
 /** Allowed origins for API CSRF check (production + optional preview, e.g. Cloudflare Pages) */
 export const ALLOWED_ORIGINS: string[] = [
@@ -81,13 +93,6 @@ export const REVIEW_STATS = {
   recommendPct: 98,
 };
 
-// New patient special offer pricing
-export const NEW_PATIENT_SPECIAL = {
-  price: 59,
-  regularPrice: 350,
-  get savings() { return this.regularPrice - this.price; },
-};
-
 // Business hours
 export const HOURS = {
   monday: '9:00 AM - 7:00 PM',
@@ -102,10 +107,18 @@ export const HOURS = {
 // Social media links
 export const SOCIAL = {
   facebook: 'https://www.facebook.com/acupunctureMKE/',
-  instagram: 'https://instagram.com/acupuncturemke',
+  instagram: 'https://www.instagram.com/acupuncturemke',
+  // Not in schema.org sameAs until the company page URL is confirmed in a
+  // signed-in browser (LinkedIn blocks bots, and the raw `&` is fragile).
   linkedin: 'https://www.linkedin.com/company/acupuncture-&-holistic-health-associates',
-  // Twitter card attribution: must be the @handle, not a URL
-  twitter: '@acuphilip',
-  // Profile URL used in schema.org sameAs
-  twitterUrl: 'https://twitter.com/acuphilip'
+  // No Twitter/X: twitter.com/acuphilip and x.com/acuphilip both 404 (Dec 2026).
+  // To add a live account, set twitter: '@handle' and twitterUrl, and add
+  // twitterUrl back to sameAs in StructuredData.astro.
+  twitter: null as string | null,
 };
+
+// Clinic coordinates for schema.org geo and the geo.position meta tags.
+// OpenStreetMap node 10604451014 ("Acupuncture & Holistic Health Associates",
+// 500 W Silver Spring Dr). If the Google Business Profile pin differs by more
+// than a few meters, use the GBP pin here instead.
+export const GEO = { latitude: 43.1190265, longitude: -87.9158255 };

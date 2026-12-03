@@ -4,35 +4,57 @@ import Container from '../components/Container.astro';
 import Card from '../components/Card.astro';
 import Button from '../components/Button.astro';
 import FirstVisitSteps from '../components/FirstVisitSteps.astro';
-import { JANE_BOOKING_URL, CONTACT, NEW_PATIENT_SPECIAL } from '../lib/config';
+import SpecialValue from '../components/SpecialValue.astro';
+import BookingRequestForm from '../components/BookingRequestForm.astro';
+import { BOOKING_REQUESTS_ENABLED } from 'astro:env/server';
+import { JANE_FIRST_VISIT_URL, CONTACT } from '../lib/config';
+
+const description = BOOKING_REQUESTS_ENABLED
+  ? 'New patients: request your first acupuncture visit at our Milwaukee & Glendale, WI clinic, or call us. Returning patients, please call to schedule.'
+  : 'New patients: book your first acupuncture visit online at our Milwaukee & Glendale, WI clinic, or call us. Returning patients, please call to schedule.';
 ---
 
 <BaseLayout
-  title="Book an Appointment"
-  description="Book an acupuncture appointment at our Milwaukee & Glendale, WI clinic — easy online scheduling through Jane or call us directly. New patients welcome."
+  title={BOOKING_REQUESTS_ENABLED ? 'Request Your First Acupuncture Visit' : 'Book Your First Acupuncture Visit'}
+  titleIsFull
+  description={description}
+  noTracking={BOOKING_REQUESTS_ENABLED}
   breadcrumbs={[{name:'Home',url:'/'},{name:'Book an Appointment'}]}
 >
   <section class="py-16 md:py-24 bg-gradient-to-br from-sage-50 via-warm-white to-sage-100">
     <Container>
       <Card variant="elevated" padding="lg" class="max-w-2xl mx-auto bg-white text-center">
-        <div class="inline-flex items-center gap-2 px-4 py-2 bg-sage-100 rounded-full text-sage-700 text-sm font-medium mb-6">
+        {!BOOKING_REQUESTS_ENABLED && <div class="inline-flex items-center gap-2 px-4 py-2 bg-sage-100 rounded-full text-sage-700 text-sm font-medium mb-6">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
           </svg>
           <span>Secure &amp; HIPAA-compliant booking</span>
-        </div>
+        </div>}
 
         <h1 class="text-3xl md:text-4xl font-heading font-bold text-charcoal mb-4">
-          Book Your Appointment
+          {BOOKING_REQUESTS_ENABLED ? 'Request Your First Visit' : 'Book Your First Visit'}
         </h1>
+        {BOOKING_REQUESTS_ENABLED ? (<>
+          <p class="text-lg text-gray-700 mb-8">
+            New patients: choose a time you'd like, and we'll contact you to confirm. Plan for 75 minutes.
+          </p>
+          <BookingRequestForm />
+        </>) : (<>
         <p class="text-lg text-gray-700 mb-2">
-          You're about to head to <strong>Jane</strong>, our secure online scheduling system, where you can pick a time that works for you.
+          New patients can see open first-visit times and book online through <strong>Jane</strong>, our secure scheduling system.
         </p>
         <p class="text-sm text-gray-500 mb-8">Opens in a new tab, so this page stays open for reference.</p>
 
-        <Button variant="primary" size="lg" icon="external" iconPosition="right" href={JANE_BOOKING_URL} target="_blank" rel="noopener noreferrer" data-book-cta>
-          Continue to Online Booking
+        <Button variant="primary" size="lg" icon="external" iconPosition="right" href={JANE_FIRST_VISIT_URL} target="_blank" rel="noopener noreferrer" data-book-cta>
+          See First-Visit Times
         </Button>
+        </>)}
+
+        <p class="mt-6 text-gray-700">
+          <strong>Returning patient?</strong> Please call us at
+          <a href={`tel:${CONTACT.phoneRaw}`} class="font-semibold text-sage-700 underline whitespace-nowrap">{CONTACT.phone}</a>
+          to schedule.
+        </p>
 
         <div class="mt-10">
           <h2 class="text-lg font-heading font-semibold text-charcoal text-center mb-4">Your first visit in 3 steps</h2>
@@ -44,7 +66,7 @@ import { JANE_BOOKING_URL, CONTACT, NEW_PATIENT_SPECIAL } from '../lib/config';
           <ul class="space-y-3 text-gray-700 text-sm max-w-md mx-auto">
             <li class="flex items-start gap-3">
               <svg class="w-5 h-5 text-sage-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-              <span>New patient? Your first visit includes a comprehensive assessment plus your first treatment for just <strong>${NEW_PATIENT_SPECIAL.price}</strong> (a ${NEW_PATIENT_SPECIAL.savings} savings).</span>
+              <span>Your first visit includes a comprehensive assessment plus your first treatment for just <strong>$<SpecialValue field="price" /></strong> (a $<SpecialValue field="savings" /> savings).</span>
             </li>
             <li class="flex items-start gap-3">
               <svg class="w-5 h-5 text-sage-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>

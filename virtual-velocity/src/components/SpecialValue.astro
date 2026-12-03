@@ -1,0 +1,55 @@
+---
+/**
+ * One value from the current new patient special (see src/lib/special.ts).
+ * Rendered on the server, then kept current in the browser so prerendered
+ * pages roll over at midnight Central without a rebuild. The script also
+ * drives any [data-countdown] elements on the page.
+ */
+import { getSpecial, type SpecialField } from '../lib/special';
+
+interface Props {
+  field: SpecialField;
+  class?: string;
+}
+
+const { field, class: className } = Astro.props;
+const value = getSpecial()[field];
+---
+
+<span data-special={field} class={className}>{value}</span>
+
+<script>
+  import { getSpecial, type SpecialField } from '../lib/special';
+
+  const values = document.querySelectorAll<HTMLElement>('[data-special]');
+  const units = document.querySelectorAll<HTMLElement>('[data-countdown]');
+  let special = getSpecial();
+
+  function renderValues() {
+    values.forEach((el) => {
+      const text = String(special[el.dataset.special as SpecialField]);
+      if (el.textContent !== text) el.textContent = text;
+    });
+  }
+
+  function tick() {
+    if (Date.now() >= special.endsAt) {
+      special = getSpecial();
+      renderValues();
+    }
+    const secs = Math.max(0, Math.floor((special.endsAt - Date.now()) / 1000));
+    const left: Record<string, number> = {
+      days: Math.floor(secs / 86400),
+      hours: Math.floor((secs % 86400) / 3600),
+      mins: Math.floor((secs % 3600) / 60),
+      secs: secs % 60,
+    };
+    units.forEach((el) => {
+      el.textContent = String(left[el.dataset.countdown ?? '']).padStart(2, '0');
+    });
+  }
+
+  renderValues();
+  tick();
+  setInterval(tick, 1000);
+</script>

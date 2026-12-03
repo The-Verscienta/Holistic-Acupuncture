@@ -7,13 +7,23 @@
  * `bioHtml`) via the shared block renderer, replacing the per-page Portable
  * Text serializers of the Sanity era.
  *
- * List responses are cached for 5 minutes per base URL: at build time that
- * collapses the getStaticPaths + per-page refetches into one request per
- * type; at runtime (blog index, search API on Cloudflare) it bounds Kiln
- * traffic per isolate.
+ * The get* functions are for prerendered pages. They cache responses for 5
+ * minutes per base URL, which collapses the getStaticPaths + per-page
+ * refetches of a build into one request each, and they throw when Kiln is
+ * down so a build fails instead of deploying old content.
+ *
+ * SSR routes must use kilnLive.ts instead, which survives a Kiln outage. It
+ * shares the uncached load* functions below.
  */
 
-import { kilnList, kilnArtifact, related, relatedList, type JsonApiResource } from './kiln';
+import {
+  kilnList,
+  kilnArtifact,
+  related,
+  relatedList,
+  type JsonApiResource,
+  type KilnFetchOptions,
+} from './kiln';
 import { renderBlocks, blocksToPlainText, readTimeMinutes } from './kilnBlocks';
 import type { BlogPost, Condition, ContentImage, FAQ, TeamMember, Testimonial } from '../types/content';
 
@@ -29,23 +39,6 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   });
   listCache.set(key, { at: Date.now(), data });
   return data;
-}
-
-/** Forget every cached list in this isolate (called on Kiln publish). */
-export function clearListCache(): void {
-  listCache.clear();
-}
-
-// Drops a cached list older than MIN_REFRESH_MS so the next read refetches.
-// Lets an SSR detail page find a record published after its isolate cached
-// the list, while bounding refetches when bots probe nonexistent slugs.
-const MIN_REFRESH_MS = 30 * 1000;
-
-function expireIfStale(key: string): boolean {
-  const hit = listCache.get(key);
-  if (!hit || Date.now() - hit.at < MIN_REFRESH_MS) return false;
-  listCache.delete(key);
-  return true;
 }
 
 function image(resource: JsonApiResource | null, fallbackAlt = ''): ContentImage | undefined {
@@ -101,23 +94,43 @@ function mapPost(record: JsonApiResource, included: Map<string, JsonApiResource>
   };
 }
 
-export function getAllBlogPosts(baseUrl?: string): Promise<BlogPost[]> {
-  return cached(`posts:${baseUrl || ''}`, async () => {
-    const { records, included } = await kilnList('posts/published', {
-      include: ['category', 'tags', 'featured_image'],
-      sort: '-published_at',
-      baseUrl,
-      params: {
-        // Default JSON:API attributes plus the `reading_time_minutes`
-        // calculation, which Ash only returns when explicitly requested via
-        // a sparse fieldset — omitting it here is what left every post on
-        // the index page showing the mapPost() placeholder (3 min read).
-        'fields[post]':
-          'title,slug,excerpt,custom_fields,published_at,updated_at,seo_title,seo_description,reading_time_minutes',
-      },
-    });
-    return records.map((record) => mapPost(record, included));
+export async function loadBlogPosts(options: KilnFetchOptions = {}): Promise<BlogPost[]> {
+  const { records, included } = await kilnList('posts/published', {
+    ...options,
+    include: ['category', 'tags', 'featured_image'],
+    sort: '-published_at',
+    params: {
+      // Default JSON:API attributes plus the `reading_time_minutes`
+      // calculation, which Ash only returns when explicitly requested via
+      // a sparse fieldset — omitting it here is what left every post on
+      // the index page showing the mapPost() placeholder (3 min read).
+      'fields[post]':
+        'title,slug,excerpt,custom_fields,published_at,updated_at,seo_title,seo_description,reading_time_minutes',
+    },
   });
+  return records.map((record) => mapPost(record, included));
+}
+
+export function getAllBlogPosts(baseUrl?: string): Promise<BlogPost[]> {
+  return cached(`posts:${baseUrl || ''}`, () => loadBlogPosts({ baseUrl }));
+}
+
+/** The part of a post that comes from its artifact rather than the list. */
+export type BlogPostBody = Required<Pick<BlogPost, 'contentHtml' | 'readTime'>>;
+
+/** Returns null when Kiln has no published post at this slug. */
+export async function loadBlogPostBody(
+  slug: string,
+  options: KilnFetchOptions = {}
+): Promise<BlogPostBody | null> {
+  const artifact = await kilnArtifact('post', slug, options);
+  return artifact
+    ? { contentHtml: renderBlocks(artifact.blocks), readTime: readTimeMinutes(artifact.blocks) }
+    : null;
+}
+
+export function getBlogPostBody(slug: string, baseUrl?: string): Promise<BlogPostBody | null> {
+  return cached(`post-body:${baseUrl || ''}:${slug}`, () => loadBlogPostBody(slug, { baseUrl }));
 }
 
 export async function getFeaturedBlogPosts(limit = 3, baseUrl?: string): Promise<BlogPost[]> {
@@ -126,20 +139,22 @@ export async function getFeaturedBlogPosts(limit = 3, baseUrl?: string): Promise
 }
 
 export async function getBlogPostBySlug(slug: string, baseUrl?: string): Promise<BlogPost | null> {
-  const findIn = (posts: BlogPost[]) => posts.find((p) => p.slug.current === slug);
-  let post = findIn(await getAllBlogPosts(baseUrl));
-  // A post published after this isolate cached the list: refetch once
-  if (!post && expireIfStale(`posts:${baseUrl || ''}`)) {
-    post = findIn(await getAllBlogPosts(baseUrl));
-  }
+  const posts = await getAllBlogPosts(baseUrl);
+  const post = posts.find((p) => p.slug.current === slug);
   if (!post) return null;
-  const artifact = await kilnArtifact('post', slug, baseUrl);
-  if (!artifact) return post;
-  return {
-    ...post,
-    contentHtml: renderBlocks(artifact.blocks),
-    readTime: readTimeMinutes(artifact.blocks),
-  };
+  return { ...post, ...(await getBlogPostBody(slug, baseUrl)) };
+}
+
+/** Up to `limit` other posts, same category first. */
+export function pickRelatedPosts(
+  posts: BlogPost[],
+  slug: string,
+  category: string,
+  limit = 3
+): BlogPost[] {
+  const sameCategory = posts.filter((p) => p.slug.current !== slug && p.category === category);
+  const fill = posts.filter((p) => p.slug.current !== slug && p.category !== category);
+  return [...sameCategory, ...fill].slice(0, limit);
 }
 
 export async function getRelatedBlogPosts(
@@ -148,10 +163,7 @@ export async function getRelatedBlogPosts(
   limit = 3,
   baseUrl?: string
 ): Promise<BlogPost[]> {
-  const posts = await getAllBlogPosts(baseUrl);
-  const sameCategory = posts.filter((p) => p.slug.current !== slug && p.category === category);
-  const fill = posts.filter((p) => p.slug.current !== slug && p.category !== category);
-  return [...sameCategory, ...fill].slice(0, limit);
+  return pickRelatedPosts(await getAllBlogPosts(baseUrl), slug, category, limit);
 }
 
 // --- Conditions ------------------------------------------------------------
@@ -177,31 +189,32 @@ function mapCondition(record: JsonApiResource): Condition {
   };
 }
 
-export function getAllConditions(baseUrl?: string): Promise<Condition[]> {
-  return cached(`conditions:${baseUrl || ''}`, async () => {
-    const { records, included } = await kilnList('conditions/published', {
-      include: ['related_conditions'],
-      baseUrl,
-    });
-    const conditions = records
-      .map((record) => {
-        const condition = mapCondition(record);
-        condition.relatedConditions = relatedList(record, 'related_conditions', included).map((r) => ({
-          name: r.attributes.title,
-          slug: { current: r.attributes.slug },
-        }));
-        return condition;
-      })
-      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-    return conditions;
+export async function loadConditions(options: KilnFetchOptions = {}): Promise<Condition[]> {
+  const { records, included } = await kilnList('conditions/published', {
+    ...options,
+    include: ['related_conditions'],
   });
+  return records
+    .map((record) => {
+      const condition = mapCondition(record);
+      condition.relatedConditions = relatedList(record, 'related_conditions', included).map((r) => ({
+        name: r.attributes.title,
+        slug: { current: r.attributes.slug },
+      }));
+      return condition;
+    })
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+}
+
+export function getAllConditions(baseUrl?: string): Promise<Condition[]> {
+  return cached(`conditions:${baseUrl || ''}`, () => loadConditions({ baseUrl }));
 }
 
 export async function getConditionBySlug(slug: string, baseUrl?: string): Promise<Condition | null> {
   const conditions = await getAllConditions(baseUrl);
   const condition = conditions.find((c) => c.slug.current === slug);
   if (!condition) return null;
-  const artifact = await kilnArtifact('condition', slug, baseUrl);
+  const artifact = await kilnArtifact('condition', slug, { baseUrl });
   return artifact ? { ...condition, contentHtml: renderBlocks(artifact.blocks) } : condition;
 }
 
@@ -249,7 +262,7 @@ export async function getTeamMemberBySlug(slug: string, baseUrl?: string): Promi
   const members = await getAllTeamMembers(baseUrl);
   const member = members.find((m) => m.slug.current === slug);
   if (!member) return null;
-  const artifact = await kilnArtifact('team_member', slug, baseUrl);
+  const artifact = await kilnArtifact('team_member', slug, { baseUrl });
   return artifact ? { ...member, bioHtml: renderBlocks(artifact.blocks) } : member;
 }
 
@@ -302,7 +315,7 @@ export function getAllFAQs(baseUrl?: string): Promise<FAQ[]> {
       records.map(async (record) => {
         const attrs = record.attributes;
         const cf = attrs.custom_fields || {};
-        const artifact = await kilnArtifact('faq', attrs.slug, baseUrl);
+        const artifact = await kilnArtifact('faq', attrs.slug, { baseUrl });
         return {
           _id: record.id,
           question: attrs.title,

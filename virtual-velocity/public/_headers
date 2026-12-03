@@ -26,3 +26,12 @@
 
 /cloudflare-images-index.json
   Cache-Control: public, max-age=300
+
+# RFC 9116 requires charset=utf-8. Headers set in the prerendered route
+# (src/pages/.well-known/security.txt.ts) don't reach production.
+/.well-known/security.txt
+  Content-Type: text/plain; charset=utf-8
+
+# Saved Kiln content for outages (src/pages/kiln-snapshot/), not for search engines
+/kiln-snapshot/*
+  X-Robots-Tag: noindex

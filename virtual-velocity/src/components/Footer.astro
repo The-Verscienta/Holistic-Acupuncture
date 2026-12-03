@@ -9,6 +9,7 @@ const currentYear = new Date().getFullYear();
 <script>
   // Track phone call clicks from footer
   document.addEventListener('DOMContentLoaded', () => {
+    if ('noTracking' in document.documentElement.dataset) return;
     const phoneLinks = document.querySelectorAll('a[href^="tel:"]');
     phoneLinks.forEach((link) => {
       link.addEventListener('click', async () => {
