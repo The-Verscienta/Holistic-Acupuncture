@@ -105,7 +105,11 @@ const STATIC_REDIRECTS = `\
 /contact-us-2/* /contact 301
 /about-the-staff/* /about 301
 /welcome-website-acupuncture-holistic-health-associates/* / 301
-/2697-2 /blog/2697-2 301
+# Old WordPress numeric slugs; the posts were renamed in Kiln (2026-12-03).
+/2697-2 /blog/chicken-and-winter-vegetable-soup-recipe/ 301
+/2697-2/ /blog/chicken-and-winter-vegetable-soup-recipe/ 301
+/2601-2 /blog/liver-function/ 301
+/2601-2/ /blog/liver-function/ 301
 /2697-2/* /blog 301
 
 # NOTE: no /sleep/* rule. Its old target /conditions/sleep does not exist, and a
