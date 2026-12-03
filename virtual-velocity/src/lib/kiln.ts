@@ -48,7 +48,12 @@ export interface JsonApiResult {
   included: Map<string, JsonApiResource>;
 }
 
-/** Kiln couldn't answer: a 5xx (after retries), a network failure or a timeout. */
+/**
+ * Kiln couldn't answer: a 5xx (after retries), a network failure or a timeout.
+ * On SSR requests also a refusal that says nothing about the content (see
+ * isLiveRefusal), which is no reason to fail the visitor's page when a saved
+ * copy can be served.
+ */
 export class KilnUnavailableError extends Error {}
 
 /** Any other unexpected status, e.g. 401 for a password-locked record. */
@@ -91,7 +96,7 @@ export async function kilnList(path: string, options: ListOptions = {}): Promise
 
   while (url) {
     const res = await kilnGet(url, options.live);
-    if (!res.ok) throw statusError('JSON:API', res.status, url);
+    if (!res.ok) throw statusError('JSON:API', res.status, url, options.live);
     const body: any = JSON.parse(res.text);
     records.push(...(body.data || []));
     for (const inc of body.included || []) {
@@ -163,9 +168,21 @@ interface KilnResponse {
   text: string;
 }
 
-function statusError(api: string, status: number, url: string): Error {
+// On SSR, a refusal that says nothing about the content falls back to the
+// saved copy: 429 anywhere (still rate limited after liveGet's retries), and
+// 403 on a published *list*, which Kiln never withholds, so a 403 there is
+// something in front of Kiln (a Cloudflare bot rule) refusing the Worker. A
+// 403 on a single artifact keeps its meaning (withheld / password-locked, see
+// loadLiveBody in kilnLive.ts). Builds still fail on all of these.
+function isLiveRefusal(api: string, status: number): boolean {
+  return status === 429 || (status === 403 && api === 'JSON:API');
+}
+
+function statusError(api: string, status: number, url: string, live = false): Error {
   const message = `Kiln ${api} ${status} for ${url}`;
-  return status >= 500 ? new KilnUnavailableError(message) : new KilnStatusError(message, status);
+  return status >= 500 || (live && isLiveRefusal(api, status))
+    ? new KilnUnavailableError(message)
+    : new KilnStatusError(message, status);
 }
 
 /** GET including the body, so a connection lost midway counts as a network failure. */
@@ -240,5 +257,5 @@ export async function kilnArtifact(
     return artifact;
   }
   if (res.status === 404) return null;
-  throw statusError('artifact', res.status, url);
+  throw statusError('artifact', res.status, url, options.live);
 }
