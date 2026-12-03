@@ -6,13 +6,18 @@ import StructuredData from '../components/StructuredData.astro';
 import SiteFonts from '../components/SiteFonts.astro';
 import CookieConsent from '../components/CookieConsent.astro';
 import Breadcrumb from '../components/Breadcrumb.astro';
-import { SITE_URL, SOCIAL, DEFAULT_OG_IMAGE, CONTACT, BOOK_PATH } from '../lib/config';
+import { SITE_URL, SOCIAL, DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGE_SIZE, CONTACT, BOOK_PATH, GEO } from '../lib/config';
 
 interface Props {
   title: string;
-  /** Use `title` verbatim as the <title> — no site-name suffix. Pages with
-   *  long titles (blog posts) need this to stay under Bing's 70-char limit. */
+  /** Use `title` verbatim as the <title> — no " | Milwaukee Acupuncture"
+   *  suffix. For titles that already carry the brand or a location, or that
+   *  would pass 60 characters with it. */
   titleIsFull?: boolean;
+  /** Keep the page out of search results (utility, thank-you and error
+   *  pages). Also drops the canonical link. Exclude the URL from the sitemap
+   *  in astro.config.mjs too. */
+  noindex?: boolean;
   description: string;
   image?: string;
   ogType?: 'website' | 'article';
@@ -22,15 +27,19 @@ interface Props {
   noTracking?: boolean;
 }
 
-const { title, titleIsFull = false, description, image, ogType = 'website', breadcrumbs, noTracking = false } = Astro.props;
+const { title, titleIsFull = false, noindex = false, description, image, ogType = 'website', breadcrumbs, noTracking = false } = Astro.props;
 const siteOrigin = Astro.site?.origin || SITE_URL;
-const canonicalURL = new URL(Astro.url.pathname, siteOrigin);
-const fullTitle = titleIsFull
-  ? title
-  : title === 'Home' ? 'Milwaukee Acupuncture | Acupuncture & Holistic Health Associates' : `${title} | Acupuncture & Holistic Health Associates`;
+// Page URLs end in a slash (the sitemap form). SSR routes answer both ways,
+// so the canonical must not echo a slashless request path.
+const canonicalPath = /\/$|\.[a-z0-9]+$/i.test(Astro.url.pathname) ? Astro.url.pathname : `${Astro.url.pathname}/`;
+const canonicalURL = new URL(canonicalPath, siteOrigin);
+// "Milwaukee Acupuncture" is the schema.org alternateName. The legal name (40
+// characters) is too long to append without passing the ~60-character limit.
+const fullTitle = titleIsFull ? title : `${title} | Milwaukee Acupuncture`;
 
 // OG/Twitter require absolute image URLs; fall back to site logo if no page-specific image
 const resolvedImage = image || DEFAULT_OG_IMAGE;
+const imageHeight = image ? 630 : DEFAULT_OG_IMAGE_SIZE.height;
 const imageUrl = resolvedImage.startsWith('http') ? resolvedImage : new URL(resolvedImage, siteOrigin).href;
 const twitterHandle = SOCIAL.twitter;
 ---
@@ -134,8 +143,11 @@ const twitterHandle = SOCIAL.twitter;
     <meta name="facebook-domain-verification" content="mxp5r7j7qkmcrnnqnq7o4gmvyx5131" />
 
     <!-- SEO -->
-    <link rel="canonical" href={canonicalURL} />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    {!noindex && <link rel="canonical" href={canonicalURL} />}
+    <meta
+      name="robots"
+      content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'}
+    />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content={ogType} />
@@ -144,7 +156,7 @@ const twitterHandle = SOCIAL.twitter;
     <meta property="og:description" content={description} />
     <meta property="og:image" content={imageUrl} />
     <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content={image ? "630" : "896"} />
+    <meta property="og:image:height" content={String(imageHeight)} />
     <meta property="og:site_name" content="Acupuncture & Holistic Health Associates" />
     <meta property="og:locale" content="en_US" />
 
@@ -159,8 +171,8 @@ const twitterHandle = SOCIAL.twitter;
     <!-- Local Business Info -->
     <meta name="geo.region" content="US-WI" />
     <meta name="geo.placename" content="Glendale" />
-    <meta name="geo.position" content="43.145805;-87.888920" />
-    <meta name="ICBM" content="43.145805, -87.888920" />
+    <meta name="geo.position" content={`${GEO.latitude};${GEO.longitude}`} />
+    <meta name="ICBM" content={`${GEO.latitude}, ${GEO.longitude}`} />
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />

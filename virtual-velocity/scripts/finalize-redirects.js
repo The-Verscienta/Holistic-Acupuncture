@@ -70,7 +70,10 @@ for (const dir of dirs) {
   const url = html.match(/content=["']\d+;\s*url=([^"'>\s]+)/i)?.[1];
   if (url) metaTargets.set(dir, url.replace(/^https?:\/\/(www\.)?holisticacupuncture\.net/, ''));
 }
-const withSlash = (target) => (dirs.has(target) ? `${target}/` : target);
+// The blog index and posts are SSR (no built directory), and 301 their
+// slashless form to the slash URL, so add the slash here to save that hop.
+const isSsrBlogPage = (target) => /^\/blog(\/[^/.?#]+)?$/.test(target);
+const withSlash = (target) => (dirs.has(target) || isSsrBlogPage(target) ? `${target}/` : target);
 
 const sitemapFile = join(clientDir, 'sitemap-0.xml');
 const sitemapPaths = existsSync(sitemapFile)

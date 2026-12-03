@@ -9,7 +9,8 @@ export default defineConfig({
   site: 'https://holisticacupuncture.net',
   integrations: [
     sitemap({
-      filter: (page) => !/^\/unavailable\/?$/.test(new URL(page).pathname),
+      // Utility, thank-you and error pages are noindex (BaseLayout `noindex`).
+      filter: (page) => !/^\/(unavailable|components|contact-success|404)\/?$/.test(new URL(page).pathname),
       // Blog posts are SSR; their prerendered shadow copies (see
       // src/pages/search-index/blog/[slug].astro) stand in at the real URL.
       serialize(item) {
