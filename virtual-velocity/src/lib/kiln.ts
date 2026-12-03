@@ -96,7 +96,7 @@ export async function kilnList(path: string, options: ListOptions = {}): Promise
 
   while (url) {
     const res = await kilnGet(url, options.live);
-    if (!res.ok) throw statusError('JSON:API', res.status, url, options.live);
+    if (!res.ok) throw statusError('JSON:API', res, url, options.live);
     const body: any = JSON.parse(res.text);
     records.push(...(body.data || []));
     for (const inc of body.included || []) {
@@ -166,6 +166,13 @@ interface KilnResponse {
   ok: boolean;
   status: number;
   text: string;
+  /**
+   * Cloudflare answered instead of Kiln: a challenge or block from a zone
+   * security feature (Bot Fight Mode challenges the Worker's subrequests,
+   * which carry no user agent). Cloudflare marks these with `cf-mitigated`;
+   * Kiln's own responses never have it.
+   */
+  mitigated: boolean;
 }
 
 // On SSR, a refusal that says nothing about the content falls back to the
@@ -178,9 +185,12 @@ function isLiveRefusal(api: string, status: number): boolean {
   return status === 429 || (status === 403 && api === 'JSON:API');
 }
 
-function statusError(api: string, status: number, url: string, live = false): Error {
-  const message = `Kiln ${api} ${status} for ${url}`;
-  return status >= 500 || (live && isLiveRefusal(api, status))
+function statusError(api: string, res: KilnResponse, url: string, live = false): Error {
+  const { status } = res;
+  const message = `Kiln ${api} ${status}${res.mitigated ? ' (Cloudflare challenge, cf-mitigated)' : ''} for ${url}`;
+  // A Cloudflare challenge says nothing about the record, so even a 403 on a
+  // single artifact must not be read as "withheld" (which 404s the post).
+  return status >= 500 || (live && (res.mitigated || isLiveRefusal(api, status)))
     ? new KilnUnavailableError(message)
     : new KilnStatusError(message, status);
 }
@@ -194,6 +204,7 @@ async function get(url: string, init?: RequestInit): Promise<KilnResponse & { re
       status: res.status,
       text: await res.text(),
       retryAfter: Number(res.headers.get('retry-after')) || 0,
+      mitigated: res.headers.has('cf-mitigated'),
     };
   } catch (err) {
     throw new KilnUnavailableError(`Kiln unreachable for ${url}: ${err}`);
@@ -257,5 +268,5 @@ export async function kilnArtifact(
     return artifact;
   }
   if (res.status === 404) return null;
-  throw statusError('artifact', res.status, url, options.live);
+  throw statusError('artifact', res, url, options.live);
 }
