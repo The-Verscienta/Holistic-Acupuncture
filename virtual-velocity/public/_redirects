@@ -40,7 +40,11 @@
 /contact-us-2/* /contact 301
 /about-the-staff/* /about 301
 /welcome-website-acupuncture-holistic-health-associates/* / 301
-/2697-2 /blog/2697-2 301
+# Old WordPress numeric slugs; the posts were renamed in Kiln (2026-12-03).
+/2697-2 /blog/chicken-and-winter-vegetable-soup-recipe/ 301
+/2697-2/ /blog/chicken-and-winter-vegetable-soup-recipe/ 301
+/2601-2 /blog/liver-function/ 301
+/2601-2/ /blog/liver-function/ 301
 /2697-2/* /blog 301
 
 # NOTE: no /sleep/* rule. Its old target /conditions/sleep does not exist, and a
@@ -208,7 +212,6 @@
 /digestion  /conditions/digestion  301
 
 # --- Trailing-slash variants for blog slugs (auto-generated) ---
-/2697-2/ /blog/2697-2 301
 /what-you-didnt-know-about-acupuncture-faqs-answered/ /blog/what-you-didnt-know-about-acupuncture-faqs-answered 301
 /exploring-colon-cleanses-myths-methods-and-what-really-works/ /blog/exploring-colon-cleanses-myths-methods-and-what-really-works 301
 /the-po-the-bodys-soul-in-chinese-medicine/ /blog/the-po-the-bodys-soul-in-chinese-medicine 301
