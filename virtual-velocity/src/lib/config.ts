@@ -25,7 +25,10 @@ export const BOOK_PATH = '/book';
 // Site info
 export const SITE_NAME = 'Acupuncture & Holistic Health Associates';
 export const SITE_URL = 'https://holisticacupuncture.net';
-export const DEFAULT_OG_IMAGE = '/images/default-og.jpg';
+// 1200×630 (1.91:1), the size Facebook/LinkedIn/X crop to. Made from
+// default-og.jpg (1200×896) by scripts/make-default-og.js.
+export const DEFAULT_OG_IMAGE = '/images/default-og-1200x630.jpg';
+export const DEFAULT_OG_IMAGE_SIZE = { width: 1200, height: 630 };
 
 /** Allowed origins for API CSRF check (production + optional preview, e.g. Cloudflare Pages) */
 export const ALLOWED_ORIGINS: string[] = [
@@ -104,10 +107,18 @@ export const HOURS = {
 // Social media links
 export const SOCIAL = {
   facebook: 'https://www.facebook.com/acupunctureMKE/',
-  instagram: 'https://instagram.com/acupuncturemke',
+  instagram: 'https://www.instagram.com/acupuncturemke',
+  // Not in schema.org sameAs until the company page URL is confirmed in a
+  // signed-in browser (LinkedIn blocks bots, and the raw `&` is fragile).
   linkedin: 'https://www.linkedin.com/company/acupuncture-&-holistic-health-associates',
-  // Twitter card attribution: must be the @handle, not a URL
-  twitter: '@acuphilip',
-  // Profile URL used in schema.org sameAs
-  twitterUrl: 'https://twitter.com/acuphilip'
+  // No Twitter/X: twitter.com/acuphilip and x.com/acuphilip both 404 (Dec 2026).
+  // To add a live account, set twitter: '@handle' and twitterUrl, and add
+  // twitterUrl back to sameAs in StructuredData.astro.
+  twitter: null as string | null,
 };
+
+// Clinic coordinates for schema.org geo and the geo.position meta tags.
+// OpenStreetMap node 10604451014 ("Acupuncture & Holistic Health Associates",
+// 500 W Silver Spring Dr). If the Google Business Profile pin differs by more
+// than a few meters, use the GBP pin here instead.
+export const GEO = { latitude: 43.1190265, longitude: -87.9158255 };

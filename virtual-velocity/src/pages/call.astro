@@ -5,6 +5,8 @@ import SiteFonts from '../components/SiteFonts.astro';
 import SpecialValue from '../components/SpecialValue.astro';
 import {
   SITE_URL,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGE_SIZE,
   CONTACT,
   HOURS,
   REVIEW_STATS,
@@ -13,7 +15,7 @@ import {
 // Call-focused landing page: no site nav, no search, no cookie banner —
 // just the offer and the phone number. Kept intentionally lightweight.
 
-const title = 'Acupuncture in Milwaukee — New Patient Special | Acupuncture & Holistic Health Associates';
+const title = 'New Patient Special | Milwaukee Acupuncture';
 const description = `Natural relief and root-cause care in Milwaukee. Call ${CONTACT.phone} and ask about our new patient special: full evaluation + first treatment at a reduced price.`;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site?.origin || SITE_URL);
 
@@ -78,6 +80,10 @@ const phoneIconPath = 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 
     <meta property="og:description" content={description} />
     <meta property="og:site_name" content="Acupuncture & Holistic Health Associates" />
     <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content={new URL(DEFAULT_OG_IMAGE, SITE_URL).href} />
+    <meta property="og:image:width" content={String(DEFAULT_OG_IMAGE_SIZE.width)} />
+    <meta property="og:image:height" content={String(DEFAULT_OG_IMAGE_SIZE.height)} />
+    <meta name="twitter:card" content="summary_large_image" />
 
     <meta name="geo.region" content="US-WI" />
     <meta name="geo.placename" content="Glendale" />
@@ -126,8 +132,8 @@ const phoneIconPath = 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 
       <section class="bg-gradient-to-b from-sage-50 to-warm-white py-14 md:py-20">
         <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
           <h1 class="font-heading font-bold text-charcoal text-4xl md:text-5xl leading-tight mb-4">
-            Acupuncture in Milwaukee
-            <span class="block text-sage-700 mt-2">Natural Relief. Root-Cause Care.</span>
+            Acupuncture in Milwaukee:
+            <span class="block text-sage-700 mt-2">Natural Relief, Root-Cause Care</span>
           </h1>
           <p class="text-lg md:text-xl text-gray-700 max-w-2xl mx-auto mb-8">
             Call today and start with a full evaluation + first treatment for only

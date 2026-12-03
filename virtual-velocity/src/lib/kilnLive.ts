@@ -151,6 +151,12 @@ async function loadLiveBody(slug: string): Promise<BlogPostBody | null> {
   }
 }
 
+/** Whether a post with this slug is published (list lookup only, no body fetch). */
+export async function isPublishedPost(slug: string): Promise<boolean> {
+  const has = (list: Saved<BlogPost[]>) => list.data.some((p) => p.slug.current === slug);
+  return has(await livePosts()) || has(await livePosts(MIN_REFRESH_MS));
+}
+
 /**
  * Returns null if the post isn't published. Throws KilnUnavailableError if
  * Kiln is down and the post has no saved copy.

@@ -1,12 +1,19 @@
 ---
 import BlogPostPage from '../../components/BlogPostPage.astro';
-import { getLiveBlogPost, KilnUnavailableError } from '../../lib/kilnLive';
+import { getLiveBlogPost, isPublishedPost, KilnUnavailableError } from '../../lib/kilnLive';
+import { RENAMED_POSTS } from '../../data/renamedPosts';
 
 // Rendered on demand so a post works the moment it is published in Kiln: the
 // /blog index is SSR, so a prerendered post page would 404 from publish until
 // the webhook-triggered rebuild finished. Search and sitemap still come from
 // the prerendered shadow copy in src/pages/search-index/blog/[slug].astro.
 export const prerender = false;
+
+// SSR routes answer with or without the trailing slash; send the slashless
+// form to the canonical URL so each page has one address.
+if (!Astro.url.pathname.endsWith('/')) {
+  return Astro.redirect(`${Astro.url.pathname}/${Astro.url.search}`, 301);
+}
 
 let result: Awaited<ReturnType<typeof getLiveBlogPost>>;
 try {
@@ -17,6 +24,11 @@ try {
   throw err;
 }
 if (!result) {
+  // A renamed post: send its old URL to the new one, once the new slug is live.
+  const newSlug = RENAMED_POSTS[Astro.params.slug!];
+  if (newSlug && (await isPublishedPost(newSlug).catch(() => false))) {
+    return Astro.redirect(`/blog/${newSlug}/`, 301);
+  }
   // Empty 404 response makes Astro serve the prerendered 404 page
   return new Response(null, { status: 404 });
 }

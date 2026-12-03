@@ -1,5 +1,5 @@
 ---
-import { CONTACT, HOURS, SITE_URL, SOCIAL, REVIEW_STATS, GOOGLE_BUSINESS_URL, SERVICE_AREAS } from '../lib/config';
+import { CONTACT, GEO, SITE_URL, SOCIAL, REVIEW_STATS, GOOGLE_BUSINESS_URL, SERVICE_AREAS } from '../lib/config';
 
 // Structured Data for LocalBusiness (Acupuncture Clinic)
 const structuredData = {
@@ -13,13 +13,13 @@ const structuredData = {
   hasMap: `https://www.google.com/maps/dir/?api=1&destination_place_id=${CONTACT.address.googlePlaceId}`,
   logo: {
     "@type": "ImageObject",
-    url: `${SITE_URL}/logo.png`,
+    url: `${SITE_URL}/logo.webp`,
     width: 703,
     height: 827
   },
   image: {
     "@type": "ImageObject",
-    url: `${SITE_URL}/logo.png`,
+    url: `${SITE_URL}/logo.webp`,
   },
   aggregateRating: {
     "@type": "AggregateRating",
@@ -40,21 +40,18 @@ const structuredData = {
   },
   geo: {
     "@type": "GeoCoordinates",
-    latitude: 43.145805,
-    longitude: -87.888920
+    latitude: GEO.latitude,
+    longitude: GEO.longitude
   },
+  // Days the clinic is closed to patients (Friday is an administrative day)
+  // are left out; 00:00–00:00 would read as open all day. Keep in sync with
+  // HOURS in src/lib/config.ts, Jane and the Google Business Profile.
   openingHoursSpecification: [
     {
       "@type": "OpeningHoursSpecification",
       dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday"],
       opens: "09:00",
       closes: "19:00"
-    },
-    {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Friday", "Saturday", "Sunday"],
-      opens: "00:00",
-      closes: "00:00"
     }
   ],
   priceRange: "$$",
@@ -116,9 +113,9 @@ const structuredData = {
   ],
   founder: {
     "@type": "Person",
-    name: "Dr. David Curry",
-    jobTitle: "Licensed Acupuncturist",
-    description: "Over 25 years of experience in acupuncture and traditional Chinese medicine"
+    name: "Curry Chaudoir",
+    jobTitle: "Founder (Advisor)",
+    url: `${SITE_URL}/team/curry-chaudoir/`
   },
   knowsAbout: [
     "Acupuncture",
@@ -133,8 +130,6 @@ const structuredData = {
   sameAs: [
     SOCIAL.facebook,
     SOCIAL.instagram,
-    SOCIAL.linkedin,
-    SOCIAL.twitterUrl,
     GOOGLE_BUSINESS_URL,
   ],
   hasCredential: {
