@@ -127,6 +127,15 @@ async function liveList<T>(
   return result;
 }
 
+/**
+ * Make this isolate's lists stale so the next read asks Kiln (called on a Kiln
+ * publish webhook). Entries are kept, not deleted: if Kiln is down on that
+ * read, they are still the fallback copy.
+ */
+export function expireLiveLists(): void {
+  for (const entry of lists.values()) entry.checkedAt = 0;
+}
+
 const livePosts = (maxAge?: number) =>
   liveList('posts', () => loadBlogPosts({ live: true }), maxAge);
 
