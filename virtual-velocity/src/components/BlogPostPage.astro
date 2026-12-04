@@ -146,6 +146,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
             alt={post.featuredImage.alt || post.title}
             width={1200}
             height={675}
+            sizes="(min-width: 896px) 832px, calc(100vw - 32px)"
             class="w-full aspect-video object-cover"
             loading="eager"
           />
@@ -233,6 +234,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
                   alt={relatedPost.featuredImage.alt || relatedPost.title}
                   width={400}
                   height={225}
+                  sizes="(min-width: 1280px) 384px, (min-width: 768px) calc((100vw - 112px) / 3), calc(100vw - 32px)"
                   class="w-full aspect-video object-cover"
                 />
               ) : (

@@ -132,6 +132,7 @@ const buildUrl = (page: number, category: string = categoryFilter) => {
                     alt={post.featuredImage.alt || post.title}
                     width={800}
                     height={450}
+                    sizes="(min-width: 1280px) 384px, (min-width: 1024px) calc((100vw - 128px) / 3), (min-width: 768px) calc((100vw - 80px) / 2), calc(100vw - 32px)"
                     class="w-full aspect-video object-cover"
                     loading={index < 3 ? 'eager' : 'lazy'}
                     fetchpriority={index === 0 ? 'high' : undefined}

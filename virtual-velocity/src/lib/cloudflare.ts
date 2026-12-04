@@ -80,19 +80,33 @@ export function cloudflareImageUrl(url: string, options: CloudflareImageOptions 
   return `${match[1]}/${parts.join(',')}`;
 }
 
-/** `src` plus a 1x/2x `srcset` for an image shown at a fixed CSS size. */
+// Widths offered to the browser when an image's display width depends on the
+// viewport. Every candidate is a separate cached transform, so keep it short.
+const WIDTH_STEPS = [320, 480, 640, 768, 960, 1200, 1600, 2000, 2400];
+
+/**
+ * `src`, `srcset` and `sizes` for an <img>.
+ *
+ * Without `sizes`: a 1x/2x `srcset` for an image shown at a fixed CSS size
+ * (portraits, logos). With `sizes` (the CSS width at each breakpoint, e.g.
+ * `(min-width: 1088px) 1024px, calc(100vw - 32px)`): a width-based `srcset`
+ * up to twice `options.width`, so a phone downloads a phone-sized file and a
+ * retina laptop a sharp one. `options.width` is the largest CSS width the
+ * image is shown at and is the `src` fallback; `height` keeps the aspect.
+ */
 export function cloudflareImageSources(
   url: string,
-  options: CloudflareImageOptions
-): { src: string; srcset?: string } {
+  options: CloudflareImageOptions,
+  sizes?: string
+): { src: string; srcset?: string; sizes?: string } {
   const src = cloudflareImageUrl(url, options);
-  if (!options.width || src === url) return { src };
-  const double = cloudflareImageUrl(url, {
-    ...options,
-    width: options.width * 2,
-    height: options.height ? options.height * 2 : undefined,
-  });
-  return { src, srcset: `${src} 1x, ${double} 2x` };
+  const { width, height } = options;
+  if (!width || src === url) return { src };
+  const at = (w: number) =>
+    cloudflareImageUrl(url, { ...options, width: w, height: height ? (height * w) / width : undefined });
+  if (!sizes) return { src, srcset: `${src} 1x, ${at(width * 2)} 2x` };
+  const widths = [...new Set([...WIDTH_STEPS.filter((w) => w < width * 2), width, width * 2])].sort((a, b) => a - b);
+  return { src, srcset: widths.map((w) => `${at(w)} ${w}w`).join(', '), sizes };
 }
 
 export function getCloudflareImageUrlWithOptions(
