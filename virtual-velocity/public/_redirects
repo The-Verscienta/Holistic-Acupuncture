@@ -185,6 +185,7 @@
 # Generated dynamically from published Kiln condition records
 # =============================================================================
 
+/back-pain  /conditions/back-pain  301
 /asthma  /conditions/asthma  301
 /sinuses-allergies  /conditions/sinuses-allergies  301
 /sinus-issues  /conditions/sinus-issues  301
