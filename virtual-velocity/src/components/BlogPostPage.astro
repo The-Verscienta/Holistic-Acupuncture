@@ -15,6 +15,7 @@ import KilnImage from './KilnImage.astro';
 import { formatDate, decodeHtmlEntities } from '../lib/format';
 import { categoryLabels, type BlogPost } from '../types/content';
 import { SITE_URL } from '../lib/config';
+import { cloudflareImageUrl } from '../lib/cloudflare';
 import NewPatientSpecial from './NewPatientSpecial.astro';
 
 interface Props {
@@ -27,9 +28,10 @@ const { post, relatedPosts } = Astro.props;
 // Block tree is rendered by the shared Kiln serializer in kilnQueries.
 const contentHtml = post.contentHtml || '';
 
-// Absolute OG image for social sharing (WebP for smaller size)
+// Social share image: a 1200×630 crop. JPEG, not f=auto, because link
+// preview crawlers (Facebook, LinkedIn) don't reliably accept AVIF/WebP.
 const ogImageUrl = post.featuredImage
-  ? `${post.featuredImage.url}?width=1200&height=630&fit=cover&format=webp`
+  ? cloudflareImageUrl(post.featuredImage.url, { width: 1200, height: 630, fit: 'cover', quality: 85, format: 'jpeg' })
   : undefined;
 
 const postUrl = `${SITE_URL}/blog/${post.slug.current}`;

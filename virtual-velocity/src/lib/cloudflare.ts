@@ -48,7 +48,7 @@ export interface CloudflareImageOptions {
   height?: number;
   fit?: 'scale-down' | 'contain' | 'cover' | 'crop' | 'pad';
   /** 'auto' (default) serves AVIF or WebP by the browser's Accept header. */
-  format?: 'auto' | 'avif' | 'webp' | 'json';
+  format?: 'auto' | 'avif' | 'webp' | 'jpeg' | 'json';
   quality?: number; // 1-100
 }
 
