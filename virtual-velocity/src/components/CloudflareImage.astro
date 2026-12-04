@@ -10,6 +10,12 @@ interface Props {
   quality?: number;
   class?: string;
   loading?: 'lazy' | 'eager';
+  /**
+   * CSS width at each breakpoint (the <img> `sizes` attribute). Set it when
+   * the image's width follows the viewport, so phones get a smaller file.
+   * Leave it out for fixed-size images (portraits, logos): they get 1x/2x.
+   */
+  sizes?: string;
   /** Hint for LCP image (e.g. hero). Use "high" only for the single above-the-fold image. */
   fetchpriority?: 'high' | 'low' | 'auto';
 }
@@ -24,15 +30,21 @@ const {
   class: className,
   loading = 'lazy',
   fetchpriority,
+  sizes: sizesProp,
 } = Astro.props;
 
 // Resized AVIF/WebP (by browser support) with a 2x candidate for sharp screens
-const { src: imageUrl, srcset } = cloudflareImageSources(getCloudflareImageUrl(imageId), { width, height, fit, quality });
+const { src: imageUrl, srcset, sizes } = cloudflareImageSources(
+  getCloudflareImageUrl(imageId),
+  { width, height, fit, quality },
+  sizesProp
+);
 ---
 
 <img
   src={imageUrl}
   srcset={srcset}
+  sizes={sizes}
   alt={alt}
   width={width}
   height={height}
