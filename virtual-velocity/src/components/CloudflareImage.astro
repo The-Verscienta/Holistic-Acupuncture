@@ -1,5 +1,5 @@
 ---
-import { getCloudflareImageUrlWithOptions, type CloudflareImageOptions } from '../lib/cloudflare';
+import { getCloudflareImageUrl, cloudflareImageSources } from '../lib/cloudflare';
 
 interface Props {
   imageId: string;
@@ -26,25 +26,8 @@ const {
   fetchpriority,
 } = Astro.props;
 
-// Generate optimized image URL (WebP for smaller size and fast load)
-const imageUrl = getCloudflareImageUrlWithOptions(imageId, 'public', {
-  width,
-  height,
-  fit,
-  quality,
-  format: 'webp',
-});
-
-// Generate srcset for responsive images
-const srcset = width
-  ? `${imageUrl} 1x, ${getCloudflareImageUrlWithOptions(imageId, 'public', {
-      width: width * 2,
-      height: height ? height * 2 : undefined,
-      fit,
-      quality,
-      format: 'webp',
-    })} 2x`
-  : undefined;
+// Resized AVIF/WebP (by browser support) with a 2x candidate for sharp screens
+const { src: imageUrl, srcset } = cloudflareImageSources(getCloudflareImageUrl(imageId), { width, height, fit, quality });
 ---
 
 <img
