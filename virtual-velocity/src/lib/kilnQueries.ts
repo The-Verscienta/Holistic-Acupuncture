@@ -51,10 +51,33 @@ function image(resource: JsonApiResource | null, fallbackAlt = ''): ContentImage
   };
 }
 
-const splitLines = (value: unknown): string[] | undefined =>
-  typeof value === 'string' && value.trim()
-    ? value.split('\n').map((line) => line.trim()).filter(Boolean)
-    : undefined;
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/**
+ * Plain text of a custom field. Kiln's editor now stores text custom fields
+ * (symptoms, icon, specialties…) as rich-text HTML (`<p>one</p><p>two</p>`),
+ * while older records hold plain newline-separated text. Block-level breaks
+ * become newlines, tags are dropped and entities decoded; plain text passes
+ * through unchanged.
+ */
+export function fieldText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  if (!value.includes('<')) return value;
+  return value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|li|h[1-6]|div|blockquote)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+      if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? match;
+      const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : match;
+    });
+}
+
+const splitLines = (value: unknown): string[] | undefined => {
+  const text = fieldText(value);
+  return text.trim() ? text.split('\n').map((line) => line.trim()).filter(Boolean) : undefined;
+};
 
 const splitStructured = (value: unknown, keys: string[]) =>
   splitLines(value)?.map((line) => {
@@ -177,7 +200,7 @@ function mapCondition(record: JsonApiResource): Condition {
     slug: { current: attrs.slug },
     category: cf.category || 'other',
     description: attrs.excerpt || '',
-    icon: cf.icon || undefined,
+    icon: fieldText(cf.icon).trim() || undefined,
     symptoms: splitLines(cf.symptoms),
     treatmentDuration: cf.treatment_duration || undefined,
     featuredOnHomepage: cf.featured === true,
