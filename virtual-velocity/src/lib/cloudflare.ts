@@ -40,15 +40,59 @@ export function getThumbnailUrl(imageId: string): string {
 }
 
 /**
- * Cloudflare Images supports URL-based transformations:
- * https://imagedelivery.net/{account_hash}/{image_id}/{variant}?width=400&height=300&fit=cover
+ * Resize/format options for Cloudflare Images flexible variants.
+ * https://developers.cloudflare.com/images/transform-images/flexible-variants/
  */
 export interface CloudflareImageOptions {
   width?: number;
   height?: number;
   fit?: 'scale-down' | 'contain' | 'cover' | 'crop' | 'pad';
+  /** 'auto' (default) serves AVIF or WebP by the browser's Accept header. */
   format?: 'auto' | 'avif' | 'webp' | 'json';
   quality?: number; // 1-100
+}
+
+const DELIVERY_URL = /^(https:\/\/imagedelivery\.net\/[^/]+\/[^/?#]+)\/[^/?#]+(?:\?[^#]*)?$/;
+
+/**
+ * Apply resize/format options to a Cloudflare Images delivery URL
+ * (`https://imagedelivery.net/<hash>/<id>/<variant>`).
+ *
+ * Options go in the path as a flexible variant, replacing the named variant:
+ * `/<id>/w=640,h=800,fit=cover,q=85,f=auto`. Query strings such as
+ * `?width=640` are ignored by imagedelivery.net, which serves the named
+ * variant unchanged (every size was the same full JPEG). Flexible variants
+ * must be enabled for the account (Images → Delivery → Flexible variants).
+ *
+ * Any other URL (e.g. Kiln's local /uploads/) is returned unchanged.
+ */
+export function cloudflareImageUrl(url: string, options: CloudflareImageOptions = {}): string {
+  const match = url.match(DELIVERY_URL);
+  if (!match) return url;
+  const { width, height, fit, quality, format = 'auto' } = options;
+  const parts = [
+    width && `w=${Math.round(width)}`,
+    height && `h=${Math.round(height)}`,
+    fit && `fit=${fit}`,
+    quality && `q=${quality}`,
+    format && `f=${format}`,
+  ].filter(Boolean);
+  return `${match[1]}/${parts.join(',')}`;
+}
+
+/** `src` plus a 1x/2x `srcset` for an image shown at a fixed CSS size. */
+export function cloudflareImageSources(
+  url: string,
+  options: CloudflareImageOptions
+): { src: string; srcset?: string } {
+  const src = cloudflareImageUrl(url, options);
+  if (!options.width || src === url) return { src };
+  const double = cloudflareImageUrl(url, {
+    ...options,
+    width: options.width * 2,
+    height: options.height ? options.height * 2 : undefined,
+  });
+  return { src, srcset: `${src} 1x, ${double} 2x` };
 }
 
 export function getCloudflareImageUrlWithOptions(
@@ -56,19 +100,5 @@ export function getCloudflareImageUrlWithOptions(
   variant: string = 'public',
   options?: CloudflareImageOptions
 ): string {
-  const baseUrl = getCloudflareImageUrl(imageId, variant);
-
-  if (!options || Object.keys(options).length === 0) {
-    return baseUrl;
-  }
-
-  const params = new URLSearchParams();
-
-  if (options.width) params.append('width', options.width.toString());
-  if (options.height) params.append('height', options.height.toString());
-  if (options.fit) params.append('fit', options.fit);
-  if (options.format) params.append('format', options.format);
-  if (options.quality) params.append('quality', options.quality.toString());
-
-  return `${baseUrl}?${params.toString()}`;
+  return cloudflareImageUrl(getCloudflareImageUrl(imageId, variant), options);
 }
