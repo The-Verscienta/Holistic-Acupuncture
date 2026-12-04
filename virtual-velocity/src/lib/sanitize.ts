@@ -32,6 +32,34 @@ export function safeHref(href: string | undefined | null): string | null {
   return null;
 }
 
+const SITE_HOST = /^https?:\/\/(www\.)?holisticacupuncture\.net(?=[/?#]|$)/i;
+
+/**
+ * A link in CMS content, made safe. Accepts http(s) URLs, site-relative paths
+ * (`/conditions/sciatica`, not protocol-relative `//host`), `#anchors`, and
+ * `mailto:`/`tel:`. Anything else (javascript:, data:, bare words) is null.
+ *
+ * `internal` links point at this site; they open in the same tab. Their page
+ * paths get the trailing slash the site uses (`/acupuncture` →
+ * `/acupuncture/`), saving a redirect; absolute links to this site become
+ * site-relative.
+ */
+export function safeLink(href: string | undefined | null): { href: string; internal: boolean } | null {
+  if (!href || typeof href !== 'string') return null;
+  let value = href.trim().replace(SITE_HOST, '') || '/';
+  if (value.startsWith('#')) return { href: value, internal: true };
+  if (/^(mailto|tel):[^\s]+$/i.test(value)) return { href: value, internal: false };
+  if (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) {
+    // Add the trailing slash to page paths (no file extension).
+    value = value.replace(/^([^?#]*?[^/?#.]+)(?=[?#]|$)/, (path) =>
+      /\.[a-z0-9]+$/i.test(path) ? path : `${path}/`
+    );
+    return { href: value, internal: true };
+  }
+  const absolute = safeHref(value);
+  return absolute ? { href: absolute, internal: false } : null;
+}
+
 /**
  * Validate the Origin header on a request to protect against CSRF.
  * Returns true if the request origin matches the allowed site origin.

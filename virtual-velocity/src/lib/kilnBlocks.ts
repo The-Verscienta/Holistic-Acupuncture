@@ -10,12 +10,18 @@
  * content is safe to inject with set:html.
  */
 
-import { escapeHtml, safeHref, safeImageSrc } from './sanitize';
+import { escapeHtml, safeLink, safeImageSrc } from './sanitize';
 
 type Block = Record<string, any>;
 
 const P_CLASS = 'text-gray-700 leading-relaxed mb-6';
 const HR_HTML = '<hr class="my-10 border-gray-200" />';
+
+/** An <a> for a safeLink result: internal links stay in the tab, external open a new one. */
+function linkHtml(link: { href: string; internal: boolean }, innerHtml: string): string {
+  const external = link.internal ? '' : ' target="_blank" rel="noopener noreferrer"';
+  return `<a href="${escapeHtml(link.href)}" class="text-sage-600 hover:text-sage-700 underline"${external}>${innerHtml}</a>`;
+}
 
 function renderSpan(child: any, markDefs: any[]): string {
   let text = escapeHtml(child.text || '');
@@ -28,10 +34,8 @@ function renderSpan(child: any, markDefs: any[]): string {
       text = `<code class="bg-gray-100 px-2 py-1 rounded text-sm">${text}</code>`;
     else {
       const def = markDefs?.find((d: any) => d._key === mark);
-      const safeUrl = def && def._type === 'link' ? safeHref(def.href) : null;
-      if (safeUrl) {
-        text = `<a href="${escapeHtml(safeUrl)}" class="text-sage-600 hover:text-sage-700 underline" target="_blank" rel="noopener noreferrer">${text}</a>`;
-      }
+      const link = def && def._type === 'link' ? safeLink(def.href) : null;
+      if (link) text = linkHtml(link, text);
     }
   }
   return text;
@@ -198,10 +202,8 @@ export function renderBlocks(blocks: Block[]): string {
         case 'divider':
           return HR_HTML;
         case 'embed': {
-          const href = safeHref(block.url);
-          return href
-            ? `<p class="${P_CLASS}"><a href="${escapeHtml(href)}" class="text-sage-600 hover:text-sage-700 underline" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></p>`
-            : '';
+          const link = safeLink(block.url);
+          return link ? `<p class="${P_CLASS}">${linkHtml(link, escapeHtml(link.href))}</p>` : '';
         }
         default:
           return '';
