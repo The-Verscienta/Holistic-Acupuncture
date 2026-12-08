@@ -184,7 +184,7 @@ const twitterHandle = SOCIAL.twitter;
 
     <!-- Structured Data -->
     <StructuredData />
-    {breadcrumbs && breadcrumbs.length > 1 && <Breadcrumb items={breadcrumbs} />}
+    {breadcrumbs && breadcrumbs.length > 1 && <Breadcrumb items={breadcrumbs} currentUrl={canonicalURL.href} />}
 
     <!-- Google Analytics 4 is loaded via CookieConsent component after user accepts -->
 

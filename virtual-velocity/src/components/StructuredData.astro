@@ -4,12 +4,14 @@ import { CONTACT, GEO, SITE_URL, SOCIAL, REVIEW_STATS, GOOGLE_BUSINESS_URL, SERV
 // Structured Data for LocalBusiness (Acupuncture Clinic)
 const structuredData = {
   "@context": "https://schema.org",
-  "@type": ["MedicalBusiness", "LocalBusiness"],
+  // MedicalClinic: medicalSpecialty is only valid on it (and other medical
+  // organization types), not on MedicalBusiness or LocalBusiness.
+  "@type": ["MedicalClinic", "MedicalBusiness", "LocalBusiness"],
   "@id": `${SITE_URL}/#organization`,
   name: "Acupuncture & Holistic Health Associates",
   alternateName: "Milwaukee Acupuncture",
   description: "Expert acupuncture and traditional Chinese medicine in Milwaukee. Over 25 years of experience treating chronic pain, stress, fertility issues, and more.",
-  url: SITE_URL,
+  url: `${SITE_URL}/`,
   hasMap: `https://www.google.com/maps/dir/?api=1&destination_place_id=${CONTACT.address.googlePlaceId}`,
   logo: {
     "@type": "ImageObject",
@@ -55,7 +57,7 @@ const structuredData = {
     }
   ],
   priceRange: "$$",
-  paymentAccepted: ["Cash", "Credit Card"],
+  paymentAccepted: "Cash, Credit Card", // schema.org expects Text
   currenciesAccepted: "USD",
   areaServed: SERVICE_AREAS.map((city) => ({
     "@type": "City",

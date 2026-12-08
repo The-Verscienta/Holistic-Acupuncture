@@ -3,6 +3,8 @@
  * Prevents XSS from user/CMS-controlled content.
  */
 
+import { LEGACY_LINKS } from '../data/legacyLinks';
+
 /**
  * Escape HTML special characters to prevent XSS when inserting text into HTML.
  */
@@ -54,6 +56,8 @@ export function safeLink(href: string | undefined | null): { href: string; inter
     value = value.replace(/^([^?#]*?[^/?#.]+)(?=[?#]|$)/, (path) =>
       /\.[a-z0-9]+$/i.test(path) ? path : `${path}/`
     );
+    // Old WordPress paths go straight to their current page.
+    value = value.replace(/^[^?#]*/, (path) => LEGACY_LINKS[path] ?? path);
     return { href: value, internal: true };
   }
   const absolute = safeHref(value);

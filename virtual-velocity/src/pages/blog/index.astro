@@ -76,7 +76,7 @@ const buildUrl = (page: number, category: string = categoryFilter) => {
   if (page > 1) params.set('page', page.toString());
   if (category !== 'All') params.set('category', category);
   const queryString = params.toString();
-  return queryString ? `/blog?${queryString}` : '/blog';
+  return queryString ? `/blog/?${queryString}` : '/blog/';
 };
 ---
 
@@ -116,7 +116,7 @@ const buildUrl = (page: number, category: string = categoryFilter) => {
       {posts.length === 0 ? (
         <div class="text-center py-12">
           <p class="text-gray-600 text-lg">No posts found in this category.</p>
-          <a href="/blog" class="inline-block mt-4 text-sage-600 hover:text-sage-700 font-medium">
+          <a href="/blog/" class="inline-block mt-4 text-sage-600 hover:text-sage-700 font-medium">
             View all posts &rarr;
           </a>
         </div>
@@ -124,7 +124,7 @@ const buildUrl = (page: number, category: string = categoryFilter) => {
         <>
           <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             {posts.map((post, index) => (
-              <Card variant="elevated" padding="none" hoverable href={`/blog/${post.slug.current}`}>
+              <Card variant="elevated" padding="none" hoverable href={`/blog/${post.slug.current}/`}>
                 <!-- Featured Image (eager load first row for LCP) -->
                 {post.featuredImage ? (
                   <KilnImage

@@ -33,7 +33,7 @@ const conditionsByCategory = categoryOrder
     description="Acupuncture and Chinese herbal medicine can effectively treat a wide range of health conditions. Our experienced practitioners have helped thousands of patients find natural relief and lasting wellness."
   >
     <div class="mt-8">
-      <Button variant="primary" size="lg" icon="calendar" href="/contact">
+      <Button variant="primary" size="lg" icon="calendar" href="/contact/">
         Schedule Consultation
       </Button>
     </div>
@@ -114,7 +114,7 @@ const conditionsByCategory = categoryOrder
             <ServiceCard
               title={item.name}
               description={item.description}
-              href={`/conditions/${item.slug.current}`}
+              href={`/conditions/${item.slug.current}/`}
               icon={item.icon}
             />
           ))}
@@ -186,7 +186,7 @@ const conditionsByCategory = categoryOrder
           <Button variant="primary" size="lg" icon="phone" href={`tel:+1${CONTACT.phone.replace(/\D/g, '')}`}>
             Call {CONTACT.phone}
           </Button>
-          <Button variant="tertiary" size="lg" icon="mail" href="/contact">
+          <Button variant="tertiary" size="lg" icon="mail" href="/contact/">
             Send a Message
           </Button>
         </div>
@@ -198,7 +198,7 @@ const conditionsByCategory = categoryOrder
   <CTASection
     heading="Ready to Find Natural Relief?"
     description="Take the first step toward better health. Schedule your consultation today and discover how acupuncture can help you."
-    primaryButton={{ label: 'Book Your Appointment', href: '/contact', variant: 'secondary', icon: 'calendar' }}
+    primaryButton={{ label: 'Book Your Appointment', href: '/contact/', variant: 'secondary', icon: 'calendar' }}
     secondaryButton={{ label: `Call ${CONTACT.phone}`, href: `tel:+1${CONTACT.phone.replace(/\D/g, '')}`, icon: 'phone', variant: 'outline' }}
   />
 </BaseLayout>

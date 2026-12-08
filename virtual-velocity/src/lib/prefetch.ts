@@ -10,13 +10,14 @@
  */
 import { BOOK_PATH } from './config';
 
-const NO_PREFETCH_PREFIXES = [BOOK_PATH, '/call', '/api/'];
+// Without trailing slashes, so `/book` and `/book/` both match.
+const NO_PREFETCH_PREFIXES = [BOOK_PATH.replace(/\/$/, ''), '/call', '/api'];
 
 export function prefetchAttr(href: string | undefined): '' | undefined {
   if (!href || !href.startsWith('/') || href.startsWith('//')) return undefined;
   const path = href.split(/[?#]/)[0];
   const blocked = NO_PREFETCH_PREFIXES.some(
-    (p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`),
+    (p) => path === p || path.startsWith(`${p}/`),
   );
   return blocked ? undefined : '';
 }

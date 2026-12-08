@@ -20,7 +20,7 @@ export const PRINTABLE_FORMS_URL: string | null = '/forms/new-patient-forms.pdf'
 // Internal booking interstitial. All in-site "Book" CTAs point here; the /book
 // page itself is the only place that links out to JANE_FIRST_VISIT_URL (new tab),
 // unless it shows the visit request form instead (BOOKING_REQUESTS_ENABLED).
-export const BOOK_PATH = '/book';
+export const BOOK_PATH = '/book/';
 
 // Site info
 export const SITE_NAME = 'Acupuncture & Holistic Health Associates';

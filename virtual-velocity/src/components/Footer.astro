@@ -53,42 +53,42 @@ const currentYear = new Date().getFullYear();
         <h3 class="text-lg font-heading font-semibold mb-4 text-white">Quick Links</h3>
         <ul class="space-y-2">
           <li>
-            <a href="/about" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/about/" class="text-sage-100 hover:text-white transition-colors">
               About Us
             </a>
           </li>
           <li>
-            <a href="/conditions" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/conditions/" class="text-sage-100 hover:text-white transition-colors">
               Conditions We Treat
             </a>
           </li>
           <li>
-            <a href="/acupuncture" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/acupuncture/" class="text-sage-100 hover:text-white transition-colors">
               About Acupuncture
             </a>
           </li>
           <li>
-            <a href="/holistic-acupuncture" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/holistic-acupuncture/" class="text-sage-100 hover:text-white transition-colors">
               Holistic Acupuncture
             </a>
           </li>
           <li>
-            <a href="/reviews" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/reviews/" class="text-sage-100 hover:text-white transition-colors">
               Patient Reviews
             </a>
           </li>
           <li>
-            <a href="/blog" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/blog/" class="text-sage-100 hover:text-white transition-colors">
               Blog
             </a>
           </li>
           <li>
-            <a href="/faq" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/faq/" class="text-sage-100 hover:text-white transition-colors">
               FAQ
             </a>
           </li>
           <li>
-            <a href="/contact" class="text-sage-100 hover:text-white transition-colors">
+            <a href="/contact/" class="text-sage-100 hover:text-white transition-colors">
               Contact
             </a>
           </li>
@@ -149,9 +149,9 @@ const currentYear = new Date().getFullYear();
     <div class="border-t border-sage-600 mt-8 pt-6 text-sm text-sage-200 text-center md:text-left">
       <span class="font-medium text-sage-100">Serving Milwaukee &amp; the North Shore:</span>
       {' '}
-      <a href="/acupuncture" class="hover:text-white transition-colors">Milwaukee</a>{LOCATIONS.map((loc) => (
-        <> &middot; <a href={`/acupuncture/${loc.slug}`} class="hover:text-white transition-colors">{loc.name}</a></>
-      ))} &middot; <a href="/service-areas" class="hover:text-white transition-colors">All Areas</a>
+      <a href="/acupuncture/" class="hover:text-white transition-colors">Milwaukee</a>{LOCATIONS.map((loc) => (
+        <> &middot; <a href={`/acupuncture/${loc.slug}/`} class="hover:text-white transition-colors">{loc.name}</a></>
+      ))} &middot; <a href="/service-areas/" class="hover:text-white transition-colors">All Areas</a>
     </div>
 
     <!-- Bottom Bar -->
@@ -161,10 +161,10 @@ const currentYear = new Date().getFullYear();
           &copy; {currentYear} Acupuncture & Holistic Health Associates. All rights reserved.
         </p>
         <div class="flex items-center gap-6">
-          <a href="/privacy" class="hover:text-white transition-colors">
+          <a href="/privacy/" class="hover:text-white transition-colors">
             Privacy Policy
           </a>
-          <a href="/terms" class="hover:text-white transition-colors">
+          <a href="/terms/" class="hover:text-white transition-colors">
             Terms of Service
           </a>
         </div>

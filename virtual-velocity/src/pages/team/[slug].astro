@@ -78,7 +78,7 @@ const pageTitle = withCredentials.length + ' | Milwaukee Acupuncture'.length <= 
 <BaseLayout
   title={pageTitle}
   description={member.shortBio || `Meet ${member.name}, ${member.role} at Acupuncture & Holistic Health Associates in Glendale, WI — serving Milwaukee and the North Shore.`}
-  breadcrumbs={[{name:'Home',url:'/'},{name:'About Us',url:'/about'},{name:member.name}]}
+  breadcrumbs={[{name:'Home',url:'/'},{name:'About Us',url:'/about/'},{name:member.name}]}
 >
   <script type="application/ld+json" set:html={JSON.stringify(personSchema)} />
 
@@ -86,7 +86,7 @@ const pageTitle = withCredentials.length + ' | Milwaukee Acupuncture'.length <= 
   <section class="relative bg-gradient-to-br from-sage-50 to-warm-white py-16 md:py-20">
     <Container>
       <div class="mb-6">
-        <a href="/about" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium transition-colors">
+        <a href="/about/" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium transition-colors">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
           </svg>

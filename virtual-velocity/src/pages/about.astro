@@ -195,7 +195,7 @@ const teamMembers = await getAllTeamMembers();
 
                 {/* View Profile Link */}
                 <a
-                  href={`/team/${member.slug.current}`}
+                  href={`/team/${member.slug.current}/`}
                   class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium transition-colors"
                 >
                   View Full Profile
@@ -266,7 +266,7 @@ const teamMembers = await getAllTeamMembers();
   <CTASection
     heading="Ready to Start Your Healing Journey?"
     description="Experience the difference that expert care and personalized treatment can make in your life."
-    primaryButton={{ label: 'Schedule Consultation', href: '/contact' }}
+    primaryButton={{ label: 'Schedule Consultation', href: '/contact/' }}
     secondaryButton={{ label: `Call ${CONTACT.phone}`, href: `tel:+1${CONTACT.phone.replace(/\D/g, '')}`, icon: 'phone' }}
   />
 </BaseLayout>

@@ -18,16 +18,16 @@ const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,128}[a-z0-9])?$/;
 function pathFor(type: string, slug: string | null): string {
   switch (type) {
     case 'post':
-      return slug ? `/blog/${slug}` : '/blog';
+      return slug ? `/blog/${slug}/` : '/blog/';
     case 'condition':
-      return slug ? `/conditions/${slug}` : '/conditions';
+      return slug ? `/conditions/${slug}/` : '/conditions/';
     case 'team_member':
-      return slug ? `/team/${slug}` : '/about';
+      return slug ? `/team/${slug}/` : '/about/';
     // FAQs and testimonials render as sections of a single page.
     case 'faq':
-      return '/faq';
+      return '/faq/';
     case 'testimonial':
-      return '/reviews';
+      return '/reviews/';
     default:
       return '/';
   }

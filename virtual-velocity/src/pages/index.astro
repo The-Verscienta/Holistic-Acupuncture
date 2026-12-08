@@ -69,7 +69,7 @@ const faqTeasers = NEW_PATIENT_FAQS.slice(0, 3);
             <Button variant="primary" size="lg" icon="calendar" href={BOOK_PATH}>
               Book Your Appointment
             </Button>
-            <Button variant="tertiary" size="lg" icon="info" href="/acupuncture">
+            <Button variant="tertiary" size="lg" icon="info" href="/acupuncture/">
               Learn more about acupuncture
             </Button>
           </div>
@@ -126,14 +126,14 @@ const faqTeasers = NEW_PATIENT_FAQS.slice(0, 3);
           <ServiceCard
             title={condition.name}
             description={condition.description}
-            href={`/conditions#${condition.anchor}`}
+            href={`/conditions/#${condition.anchor}`}
             icon={condition.icon}
           />
         ))}
       </div>
 
       <div class="text-center">
-        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/conditions">
+        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/conditions/">
           View All Conditions
         </Button>
       </div>
@@ -156,7 +156,7 @@ const faqTeasers = NEW_PATIENT_FAQS.slice(0, 3);
         ))}
       </div>
       <div class="text-center mt-12 flex flex-col sm:flex-row gap-4 justify-center">
-        <Button variant="tertiary" size="lg" icon="arrow-right" iconPosition="right" href="/reviews">
+        <Button variant="tertiary" size="lg" icon="arrow-right" iconPosition="right" href="/reviews/">
           See all patient reviews
         </Button>
         <Button variant="tertiary" size="lg" icon="external" iconPosition="right" href={GOOGLE_REVIEWS_URL} target="_blank" rel="noopener noreferrer">
@@ -188,7 +188,7 @@ const faqTeasers = NEW_PATIENT_FAQS.slice(0, 3);
         ))}
       </div>
       <div class="text-center mt-10">
-        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/faq">
+        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/faq/">
           See all FAQs
         </Button>
       </div>
@@ -199,7 +199,7 @@ const faqTeasers = NEW_PATIENT_FAQS.slice(0, 3);
     heading="Ready to Begin Your Healing Journey?"
     description="Take the first step towards better health and wellness. Our experienced team is here to help you achieve your health goals."
     primaryButton={{ label: 'Schedule Appointment', href: BOOK_PATH }}
-    secondaryButton={{ label: 'Contact Us', href: '/contact', icon: 'mail', variant: 'outline' }}
+    secondaryButton={{ label: 'Contact Us', href: '/contact/', icon: 'mail', variant: 'outline' }}
   />
 </BaseLayout>
 

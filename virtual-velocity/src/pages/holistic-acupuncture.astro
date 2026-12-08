@@ -108,7 +108,7 @@ const conditions = [
           </p>
           <p class="text-gray-700 leading-relaxed mt-4">
             New to acupuncture? Start with our overview of
-            <a href="/acupuncture" class="text-sage-600 hover:text-sage-700 underline">acupuncture in Milwaukee</a>,
+            <a href="/acupuncture/" class="text-sage-600 hover:text-sage-700 underline">acupuncture in Milwaukee</a>,
             then explore how our holistic, whole-person approach goes further.
           </p>
         </div>
@@ -153,13 +153,13 @@ const conditions = [
           <ServiceCard
             title={condition.name}
             description={condition.description}
-            href={`/conditions#${condition.anchor}`}
+            href={`/conditions/#${condition.anchor}`}
             icon={condition.icon}
           />
         ))}
       </div>
       <div class="text-center">
-        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/conditions">
+        <Button variant="primary" size="lg" icon="arrow-right" iconPosition="right" href="/conditions/">
           View All Conditions We Treat
         </Button>
       </div>
@@ -178,7 +178,7 @@ const conditions = [
         </p>
         <p class="text-lg text-gray-700 leading-relaxed">
           Want the full step-by-step?
-          <a href="/acupuncture" class="text-sage-600 font-semibold hover:text-sage-700 underline transition-colors">See our detailed guide to what to expect from acupuncture</a>.
+          <a href="/acupuncture/" class="text-sage-600 font-semibold hover:text-sage-700 underline transition-colors">See our detailed guide to what to expect from acupuncture</a>.
         </p>
       </div>
     </Container>

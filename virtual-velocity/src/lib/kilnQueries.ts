@@ -25,6 +25,7 @@ import {
   type KilnFetchOptions,
 } from './kiln';
 import { renderBlocks, blocksToPlainText, readTimeMinutes } from './kilnBlocks';
+import { cleanExcerpt } from './format';
 import type { BlogPost, Condition, ContentImage, FAQ, TeamMember, Testimonial } from '../types/content';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -96,7 +97,7 @@ function mapPost(record: JsonApiResource, included: Map<string, JsonApiResource>
     _id: record.id,
     title: attrs.title,
     slug: { current: attrs.slug },
-    excerpt: attrs.excerpt || '',
+    excerpt: cleanExcerpt(attrs.excerpt || ''),
     category: related(record, 'category', included)?.attributes.slug || 'wellness',
     tags: relatedList(record, 'tags', included).map((t) => t.attributes.name),
     featuredImage: image(related(record, 'featured_image', included), attrs.title),

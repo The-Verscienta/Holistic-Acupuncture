@@ -8,20 +8,33 @@ interface BreadcrumbItem {
 
 interface Props {
   items: BreadcrumbItem[];
+  /** Canonical URL of this page, used as the last item's `item`. */
+  currentUrl?: string;
 }
 
-const { items } = Astro.props;
+const { items, currentUrl } = Astro.props;
 const siteOrigin = Astro.site?.origin || SITE_URL;
+
+// Page paths get the trailing slash the site uses, so no item points at a
+// redirect (`/blog` 301s to `/blog/`).
+const withSlash = (url: string) => {
+  const href = new URL(url, siteOrigin);
+  if (!href.pathname.endsWith('/') && !/\.[a-z0-9]+$/i.test(href.pathname)) href.pathname += '/';
+  return href.href;
+};
 
 const breadcrumbData = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
-  itemListElement: items.map((item, index) => ({
-    "@type": "ListItem",
-    position: index + 1,
-    name: item.name,
-    ...(item.url ? { item: new URL(item.url, siteOrigin).href } : {}),
-  })),
+  itemListElement: items.map((item, index) => {
+    const url = item.url ?? (index === items.length - 1 ? currentUrl : undefined);
+    return {
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      ...(url ? { item: withSlash(url) } : {}),
+    };
+  }),
 };
 ---
 
