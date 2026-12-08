@@ -11,15 +11,15 @@ const isActive = (href: string): boolean =>
 
 const mobileNav: { name: string; href: string }[] = [
   { name: 'Home', href: '/' },
-  { name: 'About Us', href: '/about' },
-  { name: 'Services', href: '/services' },
-  { name: 'Conditions We Treat', href: '/conditions' },
-  { name: 'About Acupuncture', href: '/acupuncture' },
-  { name: 'Holistic Acupuncture', href: '/holistic-acupuncture' },
-  { name: 'Reviews', href: '/reviews' },
-  { name: 'Blog', href: '/blog' },
-  { name: 'FAQ', href: '/faq' },
-  { name: 'Contact', href: '/contact' },
+  { name: 'About Us', href: '/about/' },
+  { name: 'Services', href: '/services/' },
+  { name: 'Conditions We Treat', href: '/conditions/' },
+  { name: 'About Acupuncture', href: '/acupuncture/' },
+  { name: 'Holistic Acupuncture', href: '/holistic-acupuncture/' },
+  { name: 'Reviews', href: '/reviews/' },
+  { name: 'Blog', href: '/blog/' },
+  { name: 'FAQ', href: '/faq/' },
+  { name: 'Contact', href: '/contact/' },
 ];
 ---
 
@@ -62,7 +62,7 @@ const mobileNav: { name: string; href: string }[] = [
 
         <!-- CTA Buttons: Contact (secondary) + Book (primary) — twin CTAs -->
         <div class="flex items-center gap-2 flex-shrink-0">
-          <Button variant="tertiary" size="md" icon="mail" href="/contact" class="flex-shrink-0">
+          <Button variant="tertiary" size="md" icon="mail" href="/contact/" class="flex-shrink-0">
             Contact Us
           </Button>
           <Button variant="primary" size="md" icon="calendar" href={BOOK_PATH} class="flex-shrink-0">
@@ -88,7 +88,7 @@ const mobileNav: { name: string; href: string }[] = [
         <!-- Wrapper does the hiding: Button's own `inline-flex` overrides a `hidden` class passed to it. -->
         <div class="hidden sm:flex items-center gap-2 flex-shrink-0">
           <span class="hidden lg:inline-flex flex-shrink-0">
-            <Button variant="tertiary" size="sm" icon="mail" href="/contact">
+            <Button variant="tertiary" size="sm" icon="mail" href="/contact/">
               Contact Us
             </Button>
           </span>
@@ -157,7 +157,7 @@ const mobileNav: { name: string; href: string }[] = [
           </svg>
           {CONTACT.phone}
         </a>
-        <Button variant="tertiary" size="lg" icon="mail" href="/contact" class="w-full justify-center">
+        <Button variant="tertiary" size="lg" icon="mail" href="/contact/" class="w-full justify-center">
           Contact Us
         </Button>
         <Button variant="primary" size="lg" icon="calendar" href={BOOK_PATH} class="w-full justify-center">

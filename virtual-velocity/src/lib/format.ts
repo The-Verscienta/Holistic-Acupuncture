@@ -50,3 +50,10 @@ export function decodeHtmlEntities(text: string): string {
       return String.fromCharCode(charCode);
     });
 }
+
+// WordPress excerpts end with a "read more" marker: ` [&hellip;]`, ` […]`,
+// ` [...]` or a bare `…`. Strip it so descriptions read as whole sentences.
+export function cleanExcerpt(text: string): string {
+  if (!text) return '';
+  return text.replace(/\s*(?:\[\s*(?:&hellip;|&#8230;|…|\.\.\.)\s*\]|&hellip;|&#8230;|…)\s*$/, '').trim();
+}

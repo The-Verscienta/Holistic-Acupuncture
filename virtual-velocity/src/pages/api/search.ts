@@ -93,7 +93,7 @@ export const GET: APIRoute = async ({ request, url }) => {
           type: 'blog',
           title: post.title,
           description: post.excerpt || '',
-          url: `/blog/${post.slug.current}`,
+          url: `/blog/${post.slug.current}/`,
           category: post.category,
           date: post.publishedAt
         });
@@ -112,7 +112,7 @@ export const GET: APIRoute = async ({ request, url }) => {
           type: 'condition',
           title: condition.name,
           description: condition.description || '',
-          url: `/conditions/${condition.slug.current}`,
+          url: `/conditions/${condition.slug.current}/`,
           category: condition.category
         });
       }

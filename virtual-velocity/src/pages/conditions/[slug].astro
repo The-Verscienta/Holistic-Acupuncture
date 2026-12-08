@@ -88,12 +88,12 @@ const conditionFaqSchema = {
 };
 ---
 
-<BaseLayout title={metaTitle} titleIsFull description={metaDescription} breadcrumbs={[{name:'Home',url:'/'},{name:'Conditions We Treat',url:'/conditions'},{name:condition.name}]}>
+<BaseLayout title={metaTitle} titleIsFull description={metaDescription} breadcrumbs={[{name:'Home',url:'/'},{name:'Conditions We Treat',url:'/conditions/'},{name:condition.name}]}>
   <script type="application/ld+json" set:html={JSON.stringify(conditionFaqSchema)} />
   <!-- Hero -->
   <section class="bg-gradient-to-br from-sage-50 to-warm-white py-12 md:py-16">
     <Container>
-      <a href="/conditions" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 text-sm font-medium mb-6">
+      <a href="/conditions/" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 text-sm font-medium mb-6">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
         </svg>
@@ -141,8 +141,8 @@ const conditionFaqSchema = {
           <p class="text-gray-700 leading-relaxed">
             We welcome patients from {SERVICE_AREAS.filter((a) => a !== 'Milwaukee').join(', ')} and across greater Milwaukee.
             Conveniently located with free parking, our calm clinic makes it easy to fit care into
-            your week. <a href="/contact" class="text-sage-600 hover:text-sage-700 underline">Contact us</a>
-            or <a href="/services" class="text-sage-600 hover:text-sage-700 underline">view our pricing</a> to get started.
+            your week. <a href="/contact/" class="text-sage-600 hover:text-sage-700 underline">Contact us</a>
+            or <a href="/services/" class="text-sage-600 hover:text-sage-700 underline">view our pricing</a> to get started.
           </p>
         </div>
 
@@ -179,7 +179,7 @@ const conditionFaqSchema = {
             <div class="flex flex-wrap gap-2">
               {condition.relatedConditions.map((rel) => (
                 <a
-                  href={`/conditions/${rel.slug.current}`}
+                  href={`/conditions/${rel.slug.current}/`}
                   class="inline-flex items-center px-4 py-2 rounded-lg bg-sage-100 text-sage-800 hover:bg-sage-200 font-medium text-sm transition-colors"
                 >
                   {rel.name}
@@ -220,7 +220,7 @@ const conditionFaqSchema = {
         </Button>
       </div>
       <p class="text-sm text-gray-600 mt-4">
-        Have a question first? <a href="/contact" class="text-sage-700 underline underline-offset-2 hover:text-sage-900">Send us a message</a>.
+        Have a question first? <a href="/contact/" class="text-sage-700 underline underline-offset-2 hover:text-sage-900">Send us a message</a>.
       </p>
     </Container>
   </section>

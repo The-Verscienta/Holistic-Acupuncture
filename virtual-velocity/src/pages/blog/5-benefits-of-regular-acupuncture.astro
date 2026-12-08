@@ -4,20 +4,48 @@ import Container from '../../components/Container.astro';
 import Card from '../../components/Card.astro';
 import Button from '../../components/Button.astro';
 import Badge from '../../components/Badge.astro';
-import { CONTACT } from '../../lib/config';
+import { CONTACT, SITE_URL, DEFAULT_OG_IMAGE } from '../../lib/config';
+
+// Hand-built post (not in Kiln), so it needs its own BlogPosting block.
+// Author is the clinic: the byline below is not a team member.
+const postUrl = `${SITE_URL}/blog/5-benefits-of-regular-acupuncture/`;
+const articleSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: '5 Benefits of Regular Acupuncture Treatments',
+  description: 'Discover how consistent acupuncture sessions can transform your health, reduce stress, and promote overall wellness.',
+  url: postUrl,
+  mainEntityOfPage: { '@type': 'WebPage', '@id': postUrl },
+  datePublished: '2026-01-08',
+  author: {
+    '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
+    name: 'Acupuncture & Holistic Health Associates',
+    url: `${SITE_URL}/`,
+  },
+  publisher: {
+    '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
+    name: 'Acupuncture & Holistic Health Associates',
+    logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.webp`, width: 703, height: 827 },
+  },
+  image: `${SITE_URL}${DEFAULT_OG_IMAGE}`,
+};
 ---
 
 <BaseLayout
   title="5 Benefits of Regular Acupuncture Treatments"
   titleIsFull
   description="Discover how consistent acupuncture sessions can transform your health, reduce stress, and promote overall wellness."
-  breadcrumbs={[{name:'Home',url:'/'},{name:'Blog',url:'/blog'},{name:'5 Benefits of Regular Acupuncture Treatments'}]}
+  ogType="article"
+  breadcrumbs={[{name:'Home',url:'/'},{name:'Blog',url:'/blog/'},{name:'5 Benefits of Regular Acupuncture Treatments'}]}
 >
+  <script type="application/ld+json" set:html={JSON.stringify(articleSchema)} />
   <!-- Hero Section -->
   <section class="relative bg-gradient-to-br from-sage-50 to-warm-white py-16 md:py-20">
     <Container size="md">
       <div class="mb-6">
-        <a href="/blog" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium">
+        <a href="/blog/" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
           </svg>
@@ -176,7 +204,7 @@ import { CONTACT } from '../../lib/config';
             Start your journey to better health with a comprehensive initial consultation. We'll create a personalized treatment plan designed to help you achieve your wellness goals.
           </p>
           <div class="flex flex-col sm:flex-row gap-4">
-            <Button variant="primary" size="lg" icon="calendar" href="/contact">
+            <Button variant="primary" size="lg" icon="calendar" href="/contact/">
               Schedule Consultation
             </Button>
             <Button variant="tertiary" size="lg" icon="phone" href={`tel:+1${CONTACT.phone.replace(/\D/g, '')}`}>
@@ -221,7 +249,7 @@ import { CONTACT } from '../../lib/config';
           Related Articles
         </h3>
         <div class="grid md:grid-cols-3 gap-6">
-          <Card variant="bordered" padding="md" hoverable href="/blog/how-acupuncture-helps-with-chronic-pain-relief-in-milwaukee">
+          <Card variant="bordered" padding="md" hoverable href="/blog/how-acupuncture-helps-with-chronic-pain-relief-in-milwaukee/">
             <Badge variant="default" size="sm" class="mb-3">Pain Management</Badge>
             <h4 class="font-semibold text-charcoal mb-2">
               How Acupuncture Helps with Chronic Pain
@@ -231,7 +259,7 @@ import { CONTACT } from '../../lib/config';
             </p>
           </Card>
 
-          <Card variant="bordered" padding="md" hoverable href="/blog/first-time-acupuncture-in-milwaukee-wisconsin-heres-what-to-expect">
+          <Card variant="bordered" padding="md" hoverable href="/blog/first-time-acupuncture-in-milwaukee-wisconsin-heres-what-to-expect/">
             <Badge variant="default" size="sm" class="mb-3">Getting Started</Badge>
             <h4 class="font-semibold text-charcoal mb-2">
               Your First Acupuncture Visit
@@ -241,7 +269,7 @@ import { CONTACT } from '../../lib/config';
             </p>
           </Card>
 
-          <Card variant="bordered" padding="md" hoverable href="/blog/using-acupuncture-to-overcome-stress-overwhelm-and-anxiety">
+          <Card variant="bordered" padding="md" hoverable href="/blog/using-acupuncture-to-overcome-stress-overwhelm-and-anxiety/">
             <Badge variant="default" size="sm" class="mb-3">Mental Health</Badge>
             <h4 class="font-semibold text-charcoal mb-2">
               Acupuncture for Stress and Anxiety

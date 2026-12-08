@@ -3,12 +3,11 @@
 User-agent: *
 Allow: /
 
-# Disallow admin or private areas (if any)
+# API endpoints (not content)
 Disallow: /api/
-Disallow: /_astro/
 
-# Cloudflare utility endpoints (email-protection, challenge scripts) — not content
-Disallow: /cdn-cgi/
+# /_astro/ (scripts, fonts) and /cdn-cgi/ (Speed Brain speculation rules) stay
+# crawlable: Google needs page resources to render pages.
 
 # Disallow WordPress legacy query-string URLs
 Disallow: /*?page_id=

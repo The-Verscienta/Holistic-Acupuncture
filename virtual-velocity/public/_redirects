@@ -26,6 +26,11 @@
 /specials /services 301
 /health-newsletters /blog 301
 /29-acupuncture-special-thankyou /services 301
+# Linked from old post bodies; 404ed (crawl 2026-12-07).
+/contact-us /contact/ 301
+/contact-us/ /contact/ 301
+/29-acupuncture-special /services/ 301
+/29-acupuncture-special/ /services/ 301
 /career-opportunities /contact 301
 /position-available /contact 301
 /treatment-room /about 301
@@ -74,6 +79,14 @@
 /how-does-your-immune-system-work/* /blog/how-does-your-immune-system-work 301
 
 # --- Category 3: Blog post slugs (single-segment, non-condition) → /blog/:slug ---
+# Linked from old post bodies; 404ed (crawl 2026-12-07).
+/cleansing /blog/cleansing 301
+/intro-concept-yin-yang-life-medicine /blog/intro-concept-yin-yang-life-medicine 301
+/one-skillet-mexican-quinoa /blog/one-skillet-mexican-quinoa 301
+/stayed-hydrated-summer /blog/stayed-hydrated-summer 301
+/the-usefulness-of-five-element-theory /blog/the-usefulness-of-five-element-theory 301
+/the-wonders-sleep-can-do-for-immunity /blog/the-wonders-sleep-can-do-for-immunity 301
+/what-is-a-disease-process /blog/what-is-a-disease-process 301
 /what-you-didnt-know-about-acupuncture-faqs-answered /blog/what-you-didnt-know-about-acupuncture-faqs-answered 301
 /exploring-colon-cleanses-myths-methods-and-what-really-works /blog/exploring-colon-cleanses-myths-methods-and-what-really-works 301
 /the-po-the-bodys-soul-in-chinese-medicine /blog/the-po-the-bodys-soul-in-chinese-medicine 301
@@ -213,6 +226,13 @@
 /digestion  /conditions/digestion  301
 
 # --- Trailing-slash variants for blog slugs (auto-generated) ---
+/cleansing/ /blog/cleansing 301
+/intro-concept-yin-yang-life-medicine/ /blog/intro-concept-yin-yang-life-medicine 301
+/one-skillet-mexican-quinoa/ /blog/one-skillet-mexican-quinoa 301
+/stayed-hydrated-summer/ /blog/stayed-hydrated-summer 301
+/the-usefulness-of-five-element-theory/ /blog/the-usefulness-of-five-element-theory 301
+/the-wonders-sleep-can-do-for-immunity/ /blog/the-wonders-sleep-can-do-for-immunity 301
+/what-is-a-disease-process/ /blog/what-is-a-disease-process 301
 /what-you-didnt-know-about-acupuncture-faqs-answered/ /blog/what-you-didnt-know-about-acupuncture-faqs-answered 301
 /exploring-colon-cleanses-myths-methods-and-what-really-works/ /blog/exploring-colon-cleanses-myths-methods-and-what-really-works 301
 /the-po-the-bodys-soul-in-chinese-medicine/ /blog/the-po-the-bodys-soul-in-chinese-medicine 301

@@ -30,7 +30,7 @@ import { LOCATIONS } from '../../data/locations';
       />
 
       <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
-        <a href="/acupuncture" class="block group">
+        <a href="/acupuncture/" class="block group">
           <Card variant="bordered" padding="lg" class="h-full transition-shadow group-hover:shadow-lg">
             <h3 class="text-xl font-heading font-semibold text-charcoal mb-2 group-hover:text-sage-700 transition-colors">
               Milwaukee
@@ -42,7 +42,7 @@ import { LOCATIONS } from '../../data/locations';
           </Card>
         </a>
         {LOCATIONS.map((loc) => (
-          <a href={`/acupuncture/${loc.slug}`} class="block group">
+          <a href={`/acupuncture/${loc.slug}/`} class="block group">
             <Card variant="bordered" padding="lg" class="h-full transition-shadow group-hover:shadow-lg">
               <h3 class="text-xl font-heading font-semibold text-charcoal mb-2 group-hover:text-sage-700 transition-colors">
                 {loc.name}
@@ -69,6 +69,6 @@ import { LOCATIONS } from '../../data/locations';
     heading="A Short Drive to Lasting Relief"
     description="Wherever you're coming from, your first visit starts the same way — a conversation about your health and your goals."
     primaryButton={{ label: 'Book Appointment', href: BOOK_PATH }}
-    secondaryButton={{ label: 'Contact Us', href: '/contact', icon: 'mail', variant: 'outline' }}
+    secondaryButton={{ label: 'Contact Us', href: '/contact/', icon: 'mail', variant: 'outline' }}
   />
 </BaseLayout>

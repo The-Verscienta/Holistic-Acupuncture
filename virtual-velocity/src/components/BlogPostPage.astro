@@ -14,7 +14,7 @@ import Badge from './Badge.astro';
 import KilnImage from './KilnImage.astro';
 import { formatDate, decodeHtmlEntities } from '../lib/format';
 import { categoryLabels, type BlogPost } from '../types/content';
-import { SITE_URL } from '../lib/config';
+import { SITE_URL, DEFAULT_OG_IMAGE } from '../lib/config';
 import { cloudflareImageUrl } from '../lib/cloudflare';
 import NewPatientSpecial from './NewPatientSpecial.astro';
 
@@ -34,7 +34,12 @@ const ogImageUrl = post.featuredImage
   ? cloudflareImageUrl(post.featuredImage.url, { width: 1200, height: 630, fit: 'cover', quality: 85, format: 'jpeg' })
   : undefined;
 
-const postUrl = `${SITE_URL}/blog/${post.slug.current}`;
+// Same as the page's canonical (trailing slash), so the schema URL is not a redirect.
+const postUrl = `${SITE_URL}/blog/${post.slug.current}/`;
+
+// A team page URL from the Kiln author slug. Some posts hold a full URL there
+// (https://holisticacupuncture.net/team/philip-freeman/); keep its last segment.
+const authorSlug = post.author?.slug?.current?.replace(/\/+$/, '').split('/').pop();
 
 // Prefer a real Person author for E-E-A-T on health content; fall back to the
 // clinic Organization when a post has no author set (some WP-migrated posts).
@@ -43,21 +48,20 @@ const authorSchema = post.author?.name
       '@type': 'Person',
       name: post.author.name,
       ...(post.author.role && { jobTitle: post.author.role }),
-      ...(post.author.slug?.current && {
-        url: `${SITE_URL}/team/${post.author.slug.current}`,
-      }),
+      ...(authorSlug && { url: `${SITE_URL}/team/${authorSlug}/` }),
     }
   : {
       '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
       name: 'Acupuncture & Holistic Health Associates',
-      url: SITE_URL,
+      url: `${SITE_URL}/`,
     };
 
 const articleSchema = {
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
   headline: decodeHtmlEntities(post.title),
-  description: post.excerpt || '',
+  description: decodeHtmlEntities(post.excerpt),
   url: postUrl,
   mainEntityOfPage: { '@type': 'WebPage', '@id': postUrl },
   datePublished: post.publishedAt,
@@ -65,15 +69,18 @@ const articleSchema = {
   author: authorSchema,
   publisher: {
     '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
     name: 'Acupuncture & Holistic Health Associates',
     logo: {
       '@type': 'ImageObject',
-      url: `${SITE_URL}/logo.png`,
+      url: `${SITE_URL}/logo.webp`,
       width: 703,
       height: 827
     }
   },
-  ...(ogImageUrl && { image: ogImageUrl })
+  // Google's Article markup recommends an image; posts with no featured image
+  // use the default share image, as og:image does.
+  image: ogImageUrl || `${SITE_URL}${DEFAULT_OG_IMAGE}`,
 };
 
 // Bing warns on <title> over 70 chars (Google truncates around 60). A CMS
@@ -93,7 +100,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
   description={metaDescription}
   image={ogImageUrl}
   ogType="article"
-  breadcrumbs={[{name:'Home',url:'/'},{name:'Blog',url:'/blog'},{name:decodeHtmlEntities(post.title)}]}
+  breadcrumbs={[{name:'Home',url:'/'},{name:'Blog',url:'/blog/'},{name:decodeHtmlEntities(post.title)}]}
 >
   <!-- Article structured data for rich results -->
   <script type="application/ld+json" set:html={JSON.stringify(articleSchema)} />
@@ -101,7 +108,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
   <section class="relative bg-gradient-to-br from-sage-50 to-warm-white py-16 md:py-20">
     <Container size="md">
       <div class="mb-6">
-        <a href="/blog" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium transition-colors">
+        <a href="/blog/" class="inline-flex items-center gap-2 text-sage-600 hover:text-sage-700 font-medium transition-colors">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
           </svg>
@@ -229,7 +236,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
         </h2>
         <div class="grid md:grid-cols-3 gap-8">
           {relatedPosts.map((relatedPost) => (
-            <Card variant="elevated" padding="none" hoverable href={`/blog/${relatedPost.slug.current}`}>
+            <Card variant="elevated" padding="none" hoverable href={`/blog/${relatedPost.slug.current}/`}>
               {relatedPost.featuredImage ? (
                 <KilnImage
                   image={relatedPost.featuredImage}
@@ -266,7 +273,7 @@ const metaDescription = post.seo?.metaDescription || `${decodeHtmlEntities(post.
         </div>
         <div class="text-center mt-10">
           <a
-            href="/blog"
+            href="/blog/"
             class="inline-flex items-center gap-2 px-6 py-3 bg-sage-600 text-white font-semibold rounded-[var(--radius-button)] hover:bg-sage-700 transition-colors"
           >
             View All Articles
