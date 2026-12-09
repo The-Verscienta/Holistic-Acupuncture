@@ -111,7 +111,7 @@ behaves and every setting. It does nothing until `RANKSCORE_API_KEY` is set.
 `projects/rankscore/` is an unmodified copy of `projects/rankscore/` in
 kiln_cms at `79dd9ed97` (kiln_cms#3536, kiln_cms#3540), without `project.exs`
 and with its `priv/` merged into ours. It matches the copy in the pinned
-v1.14.1 exactly. Because it's a copy, moving the pin doesn't update it: see
+v1.15.0 exactly. Because it's a copy, moving the pin doesn't update it: see
 [Bumping the pinned upstream](#bumping-the-pinned-upstream).
 
 **To turn it on**, once an image that includes it is deployed:
