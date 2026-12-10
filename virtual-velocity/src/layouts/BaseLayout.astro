@@ -222,6 +222,54 @@ const twitterHandle = SOCIAL.twitter;
       });
     </script>
 
+    <!-- Jane booking click: Meta InitiateCheckout via fbq or, in production,
+         zaraz.track. utm_*/fbclid/gclid are appended to ahha.janeapp.com only
+         after analytics consent. Does not delay or cancel navigation. -->
+    <script>
+      import { PUBLIC_JANE_BOOKING_URL } from 'astro:env/client';
+      import {
+        analyticsConsentFromCookie,
+        installJaneBookingTracking,
+        janeHostFromUrl,
+        type MetaPixel,
+        type ZarazTrack,
+      } from '../lib/janeAttribution';
+
+      function sessionStore(): {
+        getItem(key: string): string | null;
+        setItem(key: string, value: string): void;
+        removeItem(key: string): void;
+      } {
+        try {
+          return window.sessionStorage;
+        } catch {
+          return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+        }
+      }
+
+      installJaneBookingTracking(
+        {
+          document,
+          location: window.location,
+          sessionStorage: sessionStore(),
+          fbq() {
+            const candidate = (window as Window & { fbq?: unknown }).fbq;
+            if (typeof candidate !== 'function') return undefined;
+            return candidate as MetaPixel;
+          },
+          zarazTrack() {
+            const zaraz = (window as Window & { zaraz?: { track?: unknown } }).zaraz;
+            if (!zaraz || typeof zaraz.track !== 'function') return undefined;
+            return zaraz.track.bind(zaraz) as ZarazTrack;
+          },
+          consent() {
+            return analyticsConsentFromCookie(document.cookie);
+          },
+        },
+        janeHostFromUrl(PUBLIC_JANE_BOOKING_URL)
+      );
+    </script>
+
     <!-- Mobile sticky Book Now bar (hidden on lg+ where header button is visible).
          Uses `inert` so the bar's links are removed from the tab order and
          a11y tree until shown — `aria-hidden="true"` alone leaves them tabbable. -->
