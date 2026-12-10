@@ -222,17 +222,14 @@ const twitterHandle = SOCIAL.twitter;
       });
     </script>
 
-    <!-- Jane booking click: Meta InitiateCheckout via fbq or, in production,
-         zaraz.track. utm_*/fbclid/gclid are appended to ahha.janeapp.com only
-         after analytics consent. Does not delay or cancel navigation. -->
+    <!-- Append landing utm_*/fbclid/gclid to ahha.janeapp.com after analytics
+         consent. Does not send a Meta event and does not delay navigation. -->
     <script>
       import { PUBLIC_JANE_BOOKING_URL } from 'astro:env/client';
       import {
         analyticsConsentFromCookie,
-        installJaneBookingTracking,
+        installJaneAttribution,
         janeHostFromUrl,
-        type MetaPixel,
-        type ZarazTrack,
       } from '../lib/janeAttribution';
 
       function sessionStore(): {
@@ -247,21 +244,11 @@ const twitterHandle = SOCIAL.twitter;
         }
       }
 
-      installJaneBookingTracking(
+      installJaneAttribution(
         {
           document,
           location: window.location,
           sessionStorage: sessionStore(),
-          fbq() {
-            const candidate = (window as Window & { fbq?: unknown }).fbq;
-            if (typeof candidate !== 'function') return undefined;
-            return candidate as MetaPixel;
-          },
-          zarazTrack() {
-            const zaraz = (window as Window & { zaraz?: { track?: unknown } }).zaraz;
-            if (!zaraz || typeof zaraz.track !== 'function') return undefined;
-            return zaraz.track.bind(zaraz) as ZarazTrack;
-          },
           consent() {
             return analyticsConsentFromCookie(document.cookie);
           },

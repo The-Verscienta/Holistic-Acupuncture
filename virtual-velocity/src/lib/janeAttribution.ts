@@ -1,16 +1,13 @@
 /**
- * Jane booking clicks: Meta `InitiateCheckout`, plus the landing attribution
- * Jane's own GA4 can read.
- *
- * Production does not define `fbq`. Cloudflare Zaraz injects its own script
- * and sends the Facebook pixel from its servers. When `fbq` is missing, the
- * event goes through `zaraz.track`. Zaraz only forwards that to Facebook if
- * a tool action listens for the event name `InitiateCheckout`.
+ * Landing attribution for Jane bookings.
  *
  * utm_* / fbclid / gclid stay in sessionStorage so they survive the hop
  * through /book/. They are written onto an ahha.janeapp.com link only after
  * the visitor accepts analytics cookies (`analytics_consent=accepted`), the
  * same gate as Google Analytics. A decline deletes them.
+ *
+ * This file only copies those parameters onto Jane links. It does not call a
+ * pixel or send an event.
  */
 
 export const JANE_HOST = 'ahha.janeapp.com';
@@ -22,45 +19,15 @@ const MAX_VALUE_LENGTH = 1024;
 
 const ATTRIBUTION_KEY = /^(?:utm_[a-z0-9_-]+|fbclid|gclid)$/;
 
-export const JANE_CHECKOUT_EVENT = {
-  command: 'track',
-  name: 'InitiateCheckout',
-  params: {
-    content_name: 'Jane booking click',
-    // Value supplied for this booking signal. Not read from the price on the page.
-    value: 39,
-    currency: 'USD',
-  },
-} as const;
-
 export const ANALYTICS_CONSENT_COOKIE = 'analytics_consent';
 
 export type AnalyticsConsent = 'accepted' | 'declined' | null;
-
-export type MetaPixel = (
-  command: typeof JANE_CHECKOUT_EVENT.command,
-  eventName: typeof JANE_CHECKOUT_EVENT.name,
-  params: {
-    content_name: string;
-    value: number;
-    currency: string;
-  }
-) => void;
 
 export interface JaneBookingDocument {
   addEventListener(type: string, listener: (event: Event) => void, capture?: boolean): void;
 }
 
-export type ZarazTrack = (
-  eventName: typeof JANE_CHECKOUT_EVENT.name,
-  params: {
-    content_name: string;
-    value: number;
-    currency: string;
-  }
-) => void;
-
-export interface JaneBookingEnv {
+export interface JaneAttributionEnv {
   document: JaneBookingDocument;
   location: { search: string };
   sessionStorage: {
@@ -68,10 +35,6 @@ export interface JaneBookingEnv {
     setItem(key: string, value: string): void;
     removeItem(key: string): void;
   };
-  /** Read at click time. Production leaves this unset; Zaraz does not define fbq. */
-  fbq(): MetaPixel | undefined;
-  /** Read at click time. This is how the booking event reaches Zaraz. */
-  zarazTrack(): ZarazTrack | undefined;
   /** Read at click time, so a choice made on this page counts immediately. */
   consent(): AnalyticsConsent;
 }
@@ -193,20 +156,13 @@ function buttonOf(event: Event): number | undefined {
   return typeof button === 'number' ? button : undefined;
 }
 
-/** Primary click (including keyboard) or middle-click. Not the right button. */
-function shouldTrack(event: Event): boolean {
+/** Primary click (including keyboard), middle-click, or a mouse button going down. */
+function shouldDecorate(event: Event): boolean {
   const button = buttonOf(event);
+  if (event.type === 'mousedown') return button === 0 || button === 1 || button === 2;
   if (event.type === 'click') return button === undefined || button === 0;
   if (event.type === 'auxclick') return button === 1;
   return false;
-}
-
-function shouldDecorate(event: Event): boolean {
-  if (event.type === 'mousedown') {
-    const button = buttonOf(event);
-    return button === 0 || button === 1 || button === 2;
-  }
-  return shouldTrack(event);
 }
 
 /**
@@ -214,7 +170,7 @@ function shouldDecorate(event: Event): boolean {
  * the browser navigates to the updated href, including target=_blank and
  * middle-click. Decoration waits for analytics consent.
  */
-export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST): void {
+export function installJaneAttribution(env: JaneAttributionEnv, host = JANE_HOST): void {
   const read = (): Record<string, string> => {
     try {
       return parseStoredAttribution(env.sessionStorage.getItem(ATTRIBUTION_STORAGE_KEY));
@@ -227,7 +183,7 @@ export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST
     try {
       env.sessionStorage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(value));
     } catch {
-      // Storage disabled (private mode). The click still tracks, without UTMs.
+      // Storage disabled (private mode). The click still opens Jane.
     }
   };
 
@@ -256,41 +212,19 @@ export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST
     if (Object.keys(incoming).length) write(mergeAttribution(read(), incoming));
   }
 
-  const decorate = (target: unknown): HrefNode | null => {
+  const decorate = (target: unknown) => {
     const link = findAnchor(target);
-    if (!link || typeof link.href !== 'string') return null;
+    if (!link || typeof link.href !== 'string') return;
     const attribution = consent() === 'accepted' ? read() : {};
     const next = decorateJaneHref(link.href, attribution, host);
-    if (next === null) return null;
-    if (next !== link.href) link.href = next;
-    return link;
-  };
-
-  const track = () => {
-    try {
-      const pixel = env.fbq();
-      if (typeof pixel === 'function') {
-        pixel(JANE_CHECKOUT_EVENT.command, JANE_CHECKOUT_EVENT.name, JANE_CHECKOUT_EVENT.params);
-        return;
-      }
-    } catch {
-      // fbq failed. Try Zaraz before giving up.
-    }
-    try {
-      const trackEvent = env.zarazTrack();
-      if (typeof trackEvent !== 'function') return;
-      trackEvent(JANE_CHECKOUT_EVENT.name, JANE_CHECKOUT_EVENT.params);
-    } catch {
-      // A tracking error must not stop the booking tab from opening.
-    }
+    if (next && next !== link.href) link.href = next;
   };
 
   const onEvent = (event: Event) => {
     try {
       if (consent() === 'declined') clear();
       if (!shouldDecorate(event)) return;
-      const link = decorate(event.target);
-      if (link && shouldTrack(event)) track();
+      decorate(event.target);
     } catch {
       // Never block navigation.
     }
