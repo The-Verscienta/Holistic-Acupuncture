@@ -1,5 +1,5 @@
 ---
-import { PUBLIC_GA_MEASUREMENT_ID, PUBLIC_JANE_BOOKING_URL } from 'astro:env/client';
+import { PUBLIC_GA_MEASUREMENT_ID } from 'astro:env/client';
 
 /**
  * Cookie Consent Banner
@@ -12,9 +12,6 @@ import { PUBLIC_GA_MEASUREMENT_ID, PUBLIC_JANE_BOOKING_URL } from 'astro:env/cli
 // site's real ID (default in astro.config.mjs) and let the env var override it
 // for staging/other properties.
 const gaId = PUBLIC_GA_MEASUREMENT_ID;
-// Same host the booking links use (PUBLIC_JANE_BOOKING_URL). GA4's linker
-// appends `_gl` so a click-through to Jane can continue this property's session.
-const janeHost = new URL(PUBLIC_JANE_BOOKING_URL).hostname;
 
 // role="region" instead of "dialog": this banner is non-blocking — users can
 // keep interacting with the page while it's visible — so a modal-dialog role
@@ -55,7 +52,7 @@ const janeHost = new URL(PUBLIC_JANE_BOOKING_URL).hostname;
     </div>
   </div>
 
-  <script is:inline define:vars={{ gaId, janeHost }}>
+  <script is:inline define:vars={{ gaId }}>
     (function() {
       var CONSENT_KEY = 'analytics_consent';
 
@@ -83,10 +80,7 @@ const janeHost = new URL(PUBLIC_JANE_BOOKING_URL).hostname;
         gtag('js', new Date());
         gtag('config', gaId, {
           anonymize_ip: true,
-          cookie_flags: 'SameSite=None;Secure',
-          linker: {
-            domains: ['holisticacupuncture.net', janeHost]
-          }
+          cookie_flags: 'SameSite=None;Secure'
         });
       }
 

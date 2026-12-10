@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   ATTRIBUTION_STORAGE_KEY,
   JANE_HOST,
+  analyticsConsentFromCookie,
   attributionFromSearch,
   decorateJaneHref,
   installJaneBookingTracking,
@@ -15,6 +16,13 @@ import {
 } from '../src/lib/janeAttribution.ts';
 
 const JANE = 'https://ahha.janeapp.com/#/staff_member/1/treatment/2';
+
+test('reads the analytics consent cookie the same way the banner writes it', () => {
+  assert.equal(analyticsConsentFromCookie(''), null);
+  assert.equal(analyticsConsentFromCookie('analytics_consent=accepted'), 'accepted');
+  assert.equal(analyticsConsentFromCookie('theme=light; analytics_consent=declined'), 'declined');
+  assert.equal(analyticsConsentFromCookie('analytics_consent=later'), null);
+});
 
 test('reads the Jane host from the configured booking URL', () => {
   assert.equal(janeHostFromUrl('https://ahha.janeapp.com'), JANE_HOST);
@@ -91,6 +99,9 @@ function memoryStorage(initial = {}) {
     setItem(key, value) {
       data[key] = String(value);
     },
+    removeItem(key) {
+      delete data[key];
+    },
   };
 }
 
@@ -100,12 +111,12 @@ function anchor(href) {
   return { link, child };
 }
 
-function mount({ search = '', storage = memoryStorage(), fbq } = {}) {
-  const listeners = {};
+function mount({ search = '', storage = memoryStorage(), fbq, zarazTrack, consent = () => 'accepted' } = {}) {
+  const listeners = [];
   const calls = [];
   const doc = {
     addEventListener(type, fn, capture) {
-      listeners[type] = { fn, capture };
+      listeners.push({ type, fn, capture: Boolean(capture) });
     },
   };
   installJaneBookingTracking({
@@ -113,6 +124,8 @@ function mount({ search = '', storage = memoryStorage(), fbq } = {}) {
     location: { search },
     sessionStorage: storage,
     fbq: fbq || (() => (command, name, params) => calls.push({ command, name, params })),
+    zarazTrack: zarazTrack || (() => undefined),
+    consent,
   });
   return {
     listeners,
@@ -128,7 +141,9 @@ function mount({ search = '', storage = memoryStorage(), fbq } = {}) {
         },
       };
       if (button !== undefined) event.button = button;
-      listeners[type].fn(event);
+      for (const listener of listeners) {
+        if (listener.type === type) listener.fn(event);
+      }
       return prevented;
     },
   };
@@ -141,7 +156,7 @@ test('a delegated click tracks once and decorates the Jane link, including click
   });
 
   for (const type of ['mousedown', 'click', 'auxclick']) {
-    assert.equal(page.listeners[type].capture, true);
+    assert.ok(page.listeners.some((listener) => listener.type === type && listener.capture));
   }
 
   const prevented = page.dispatch('click', child, 0);
@@ -183,16 +198,90 @@ test('does nothing for in-site Book links, and does nothing when fbq is missing'
   assert.equal(quiet.calls.length, 0);
 });
 
-test('a pixel exception does not escape the click handler', () => {
+test('a pixel exception falls through to Zaraz and does not escape the click handler', () => {
+  const zarazCalls = [];
   const { link, child } = anchor(JANE);
   const page = mount({
     search: '?utm_source=facebook',
     fbq: () => () => {
       throw new Error('pixel down');
     },
+    zarazTrack: () => (name) => zarazCalls.push(name),
   });
   assert.doesNotThrow(() => page.dispatch('click', child, 0));
+  assert.deepEqual(zarazCalls, ['InitiateCheckout']);
   assert.equal(new URL(link.href).searchParams.get('utm_source'), 'facebook');
+});
+
+test('uses zaraz.track when fbq is not defined, and does not call both', () => {
+  const zarazCalls = [];
+  const { child } = anchor(JANE);
+  const viaZaraz = mount({
+    fbq: () => undefined,
+    zarazTrack: () => (name, params) => zarazCalls.push({ name, params }),
+  });
+  viaZaraz.dispatch('click', child, 0);
+  assert.equal(viaZaraz.calls.length, 0);
+  assert.deepEqual(zarazCalls, [
+    {
+      name: 'InitiateCheckout',
+      params: { content_name: 'Jane booking click', value: 39, currency: 'USD' },
+    },
+  ]);
+
+  const both = [];
+  const viaPixel = mount({
+    zarazTrack: () => (name) => both.push(name),
+  });
+  viaPixel.dispatch('click', child, 0);
+  assert.equal(viaPixel.calls.length, 1);
+  assert.deepEqual(both, []);
+});
+
+test('appends attribution only after analytics consent, and a decline deletes it', () => {
+  const storage = memoryStorage();
+  const { link, child } = anchor(JANE);
+  const pending = mount({
+    search: '?utm_source=facebook&fbclid=IwAR',
+    storage,
+    consent: () => null,
+    fbq: () => undefined,
+  });
+  assert.equal(JSON.parse(storage.data[ATTRIBUTION_STORAGE_KEY]).fbclid, 'IwAR');
+  pending.dispatch('click', child, 0);
+  assert.equal(link.href, JANE);
+
+  const accepted = mount({
+    search: '',
+    storage,
+    consent: () => 'accepted',
+    fbq: () => undefined,
+  });
+  accepted.dispatch('click', child, 0);
+  assert.equal(new URL(link.href).searchParams.get('utm_source'), 'facebook');
+  assert.equal(new URL(link.href).searchParams.get('fbclid'), 'IwAR');
+
+  let choice = 'accepted';
+  const switching = mount({
+    search: '?gclid=Cj0',
+    storage,
+    consent: () => choice,
+    fbq: () => undefined,
+  });
+  choice = 'declined';
+  switching.dispatch('click', { tagName: 'BUTTON', parentElement: null }, 0);
+  assert.equal(storage.data[ATTRIBUTION_STORAGE_KEY], undefined);
+
+  const declined = mount({
+    search: '?utm_source=facebook&gclid=Cj0',
+    storage,
+    consent: () => 'declined',
+  });
+  assert.equal(storage.data[ATTRIBUTION_STORAGE_KEY], undefined);
+  const fresh = anchor(JANE);
+  declined.dispatch('click', fresh.child, 0);
+  assert.equal(fresh.link.href, JANE);
+  assert.equal(declined.calls.length, 1);
 });
 
 test('middle-click tracks, right-click only decorates, mousedown does not track', () => {
@@ -252,6 +341,9 @@ test('storage failures still allow the pixel event', () => {
         throw new Error('blocked');
       },
       setItem() {
+        throw new Error('blocked');
+      },
+      removeItem() {
         throw new Error('blocked');
       },
     },

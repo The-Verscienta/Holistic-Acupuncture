@@ -1,11 +1,16 @@
 /**
- * Jane booking clicks: Meta Pixel `InitiateCheckout` plus the landing
- * attribution Jane's own GA4 can read.
+ * Jane booking clicks: Meta `InitiateCheckout`, plus the landing attribution
+ * Jane's own GA4 can read.
  *
- * The pixel (Cloudflare Zaraz) is not loaded here. Callers pass a live `fbq`
- * lookup and skip the event when it isn't a function. Attribution is the
- * visitor's own utm_* / fbclid / gclid, kept in sessionStorage so it survives
- * the in-site hop through /book/ and is appended only onto ahha.janeapp.com.
+ * Production does not define `fbq`. Cloudflare Zaraz injects its own script
+ * and sends the Facebook pixel from its servers. When `fbq` is missing, the
+ * event goes through `zaraz.track`. Zaraz only forwards that to Facebook if
+ * a tool action listens for the event name `InitiateCheckout`.
+ *
+ * utm_* / fbclid / gclid stay in sessionStorage so they survive the hop
+ * through /book/. They are written onto an ahha.janeapp.com link only after
+ * the visitor accepts analytics cookies (`analytics_consent=accepted`), the
+ * same gate as Google Analytics. A decline deletes them.
  */
 
 export const JANE_HOST = 'ahha.janeapp.com';
@@ -22,10 +27,15 @@ export const JANE_CHECKOUT_EVENT = {
   name: 'InitiateCheckout',
   params: {
     content_name: 'Jane booking click',
+    // Value supplied for this booking signal. Not read from the price on the page.
     value: 39,
     currency: 'USD',
   },
 } as const;
+
+export const ANALYTICS_CONSENT_COOKIE = 'analytics_consent';
+
+export type AnalyticsConsent = 'accepted' | 'declined' | null;
 
 export type MetaPixel = (
   command: typeof JANE_CHECKOUT_EVENT.command,
@@ -41,15 +51,38 @@ export interface JaneBookingDocument {
   addEventListener(type: string, listener: (event: Event) => void, capture?: boolean): void;
 }
 
+export type ZarazTrack = (
+  eventName: typeof JANE_CHECKOUT_EVENT.name,
+  params: {
+    content_name: string;
+    value: number;
+    currency: string;
+  }
+) => void;
+
 export interface JaneBookingEnv {
   document: JaneBookingDocument;
   location: { search: string };
   sessionStorage: {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
+    removeItem(key: string): void;
   };
-  /** Read at click time. Zaraz may inject fbq after this script runs. */
+  /** Read at click time. Production leaves this unset; Zaraz does not define fbq. */
   fbq(): MetaPixel | undefined;
+  /** Read at click time. This is how the booking event reaches Zaraz. */
+  zarazTrack(): ZarazTrack | undefined;
+  /** Read at click time, so a choice made on this page counts immediately. */
+  consent(): AnalyticsConsent;
+}
+
+/** Same cookie the analytics banner sets. Anything else counts as no choice yet. */
+export function analyticsConsentFromCookie(cookie: string): AnalyticsConsent {
+  const match = cookie.match(new RegExp('(?:^|; )' + ANALYTICS_CONSENT_COOKIE + '=([^;]*)'));
+  if (!match) return null;
+  if (match[1] === 'accepted') return 'accepted';
+  if (match[1] === 'declined') return 'declined';
+  return null;
 }
 
 export function janeHostFromUrl(bookingUrl: string, fallback = JANE_HOST): string {
@@ -178,8 +211,8 @@ function shouldDecorate(event: Event): boolean {
 
 /**
  * One document-level listener. Decorates Jane links in the capture phase so
- * the browser (and gtag's linker, which listens later) navigates to the
- * updated href, including target=_blank and middle-click.
+ * the browser navigates to the updated href, including target=_blank and
+ * middle-click. Decoration waits for analytics consent.
  */
 export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST): void {
   const read = (): Record<string, string> => {
@@ -198,34 +231,63 @@ export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST
     }
   };
 
-  const incoming = attributionFromSearch(env.location.search);
-  if (Object.keys(incoming).length) write(mergeAttribution(read(), incoming));
+  const clear = () => {
+    try {
+      env.sessionStorage.removeItem(ATTRIBUTION_STORAGE_KEY);
+    } catch {
+      // Storage disabled. Nothing is sent to Jane either way.
+    }
+  };
+
+  const consent = (): AnalyticsConsent => {
+    try {
+      return env.consent();
+    } catch {
+      return null;
+    }
+  };
+
+  // Remember the landing params before a choice, so Accept on a later page
+  // can still attach them. A decline deletes them and they are never copied
+  // onto the Jane URL until consent is accepted.
+  if (consent() === 'declined') clear();
+  else {
+    const incoming = attributionFromSearch(env.location.search);
+    if (Object.keys(incoming).length) write(mergeAttribution(read(), incoming));
+  }
 
   const decorate = (target: unknown): HrefNode | null => {
     const link = findAnchor(target);
-    if (!link) return null;
-    const next = decorateJaneHref(link.href as string, read(), host);
-    if (next && next !== link.href) link.href = next;
-    return next === null ? null : link;
+    if (!link || typeof link.href !== 'string') return null;
+    const attribution = consent() === 'accepted' ? read() : {};
+    const next = decorateJaneHref(link.href, attribution, host);
+    if (next === null) return null;
+    if (next !== link.href) link.href = next;
+    return link;
   };
 
   const track = () => {
-    let pixel: MetaPixel | undefined;
     try {
-      pixel = env.fbq();
+      const pixel = env.fbq();
+      if (typeof pixel === 'function') {
+        pixel(JANE_CHECKOUT_EVENT.command, JANE_CHECKOUT_EVENT.name, JANE_CHECKOUT_EVENT.params);
+        return;
+      }
     } catch {
-      return;
+      // fbq failed. Try Zaraz before giving up.
     }
-    if (typeof pixel !== 'function') return;
     try {
-      pixel(JANE_CHECKOUT_EVENT.command, JANE_CHECKOUT_EVENT.name, JANE_CHECKOUT_EVENT.params);
+      const trackEvent = env.zarazTrack();
+      if (typeof trackEvent !== 'function') return;
+      trackEvent(JANE_CHECKOUT_EVENT.name, JANE_CHECKOUT_EVENT.params);
     } catch {
-      // A pixel error must not stop the booking tab from opening.
+      // A tracking error must not stop the booking tab from opening.
     }
   };
 
   const onEvent = (event: Event) => {
     try {
+      if (consent() === 'declined') clear();
       if (!shouldDecorate(event)) return;
       const link = decorate(event.target);
       if (link && shouldTrack(event)) track();
@@ -237,4 +299,12 @@ export function installJaneBookingTracking(env: JaneBookingEnv, host = JANE_HOST
   env.document.addEventListener('mousedown', onEvent, true);
   env.document.addEventListener('click', onEvent, true);
   env.document.addEventListener('auxclick', onEvent, true);
+  // Bubble, so this runs after the consent banner has written its cookie.
+  env.document.addEventListener('click', () => {
+    try {
+      if (consent() === 'declined') clear();
+    } catch {
+      // Ignore.
+    }
+  });
 }
