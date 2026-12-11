@@ -1,6 +1,8 @@
 ---
+import { getLiveEntry } from 'astro:content';
+import { LiveEntryNotFoundError } from 'astro/content/runtime';
 import BlogPostPage from '../../components/BlogPostPage.astro';
-import { getLiveBlogPost, isPublishedPost, KilnUnavailableError } from '../../lib/kilnLive';
+import { isPublishedPost, KilnUnavailableError } from '../../lib/kilnLive';
 import { RENAMED_POSTS } from '../../data/renamedPosts';
 
 // Rendered on demand so a post works the moment it is published in Kiln: the
@@ -15,24 +17,25 @@ if (!Astro.url.pathname.endsWith('/')) {
   return Astro.redirect(`${Astro.url.pathname}/${Astro.url.search}`, 301);
 }
 
-let result: Awaited<ReturnType<typeof getLiveBlogPost>>;
-try {
-  result = await getLiveBlogPost(Astro.params.slug!);
-} catch (err) {
+const slug = Astro.params.slug!;
+const { entry, error } = await getLiveEntry('posts', slug);
+if (error || !entry) {
   // Kiln is down and this post has no saved copy
-  if (err instanceof KilnUnavailableError) return Astro.rewrite('/unavailable');
-  throw err;
-}
-if (!result) {
-  // A renamed post: send its old URL to the new one, once the new slug is live.
-  const newSlug = RENAMED_POSTS[Astro.params.slug!];
-  if (newSlug && (await isPublishedPost(newSlug).catch(() => false))) {
-    return Astro.redirect(`/blog/${newSlug}/`, 301);
+  if (error instanceof KilnUnavailableError) return Astro.rewrite('/unavailable');
+  if (LiveEntryNotFoundError.is(error)) {
+    // A renamed post: send its old URL to the new one, once the new slug is live.
+    const newSlug = RENAMED_POSTS[slug];
+    if (newSlug && (await isPublishedPost(newSlug).catch(() => false))) {
+      return Astro.redirect(`/blog/${newSlug}/`, 301);
+    }
+    // Empty 404 response makes Astro serve the prerendered 404 page
+    return new Response(null, { status: 404 });
   }
-  // Empty 404 response makes Astro serve the prerendered 404 page
-  return new Response(null, { status: 404 });
+  throw error ?? new Error(`No entry for blog post "${slug}"`);
 }
-const { post, relatedPosts } = result;
+// Adds the post's tags to the route's 'blog' tag (lastModified is left unused).
+if (entry.cacheHint?.tags) Astro.cache.set({ tags: entry.cacheHint.tags });
+const { relatedPosts = [], ...post } = entry.data;
 ---
 
 <BlogPostPage post={post} relatedPosts={relatedPosts} />
