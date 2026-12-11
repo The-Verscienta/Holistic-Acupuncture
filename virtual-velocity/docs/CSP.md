@@ -11,8 +11,10 @@ until reports are clean.
 | `astro.config.mjs` → `security.csp` | Astro hashes every script it bundles. `inlineScriptHashes()` hashes the files in `src/scripts/inline/`. |
 | `src/scripts/inline/*.js` | Every `is:inline` script. Components render them verbatim (`?raw` import + `set:html`), so the file hash is the page hash. |
 | `src/lib/csp.mjs` | `CSP_MODE`, allow-listed script hosts, hashes of edge-injected snippets. |
+| `src/lib/security-headers.mjs` | The enforcing CSP and the other site-wide security headers (HSTS, Referrer-Policy, ...). One list for static and SSR responses. |
+| `scripts/security-headers.js` (postbuild) | Writes those headers into the `/*` rule of `dist/client/_headers` (where `public/_headers` has a `# @security-headers` placeholder). Runs before `csp-static-headers.js`. |
 | `scripts/csp-static-headers.js` (postbuild) | Removes Astro's `<meta>` CSP from prerendered pages and adds the merged `script-src` to `dist/client/_headers`. |
-| `src/middleware.ts` | SSR pages (`/blog`, `/blog/<slug>`, `/unavailable`): Astro sends an enforcing CSP header. The middleware adds `report-uri` and, in report-only mode, renames the header. |
+| `src/middleware.ts` | Every Worker (SSR) response, which `_headers` never reaches, gets the headers from `security-headers.mjs`. On SSR pages (`/blog`, `/blog/<slug>`, `/unavailable`) Astro also sends a CSP with only `script-src`/`style-src`: in report-only mode the middleware sends it as Report-Only (with `report-uri`) next to the site CSP; in enforce mode it merges the other site directives (`frame-ancestors`, `img-src`, ...) into it, so there is one `script-src`. |
 | `src/pages/api/csp-report.ts` | Logs each violation to Workers Logs as `{"event":"csp-violation",...}`. |
 
 ### Why a header and not Astro's `<meta>`
@@ -81,7 +83,8 @@ uses `style` attributes. That is a separate change.
      `scripts/generate-*-redirect*.js` and the stubs if reports are noisy.
 3. **Enforce.** Set `CSP_MODE = 'enforce'` in `src/lib/csp.mjs`. The postbuild
    script then swaps the hash-based `script-src` into the enforcing CSP line of
-   `_headers`, and the middleware sends SSR pages an enforcing header. With the
+   `_headers`, and the middleware sends SSR pages Astro's header merged with the
+   other site directives as the enforcing CSP. With the
    hashes that line would be over 2,000 characters, so the script moves
    `img-src` and `connect-src` into a second `Content-Security-Policy` line in
    the same rule. Browsers enforce both policies, so those two keep their exact
