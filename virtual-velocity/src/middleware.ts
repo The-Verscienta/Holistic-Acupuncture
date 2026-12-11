@@ -1,33 +1,45 @@
 import { defineMiddleware } from 'astro:middleware';
 import { CSP_MODE, CSP_REPORT_PATH } from './lib/csp.mjs';
+import { SECURITY_HEADERS, mergeIntoPolicy } from './lib/security-headers.mjs';
 
 /**
- * For on-demand (SSR) pages, Astro's security.csp sends an enforcing
- * `content-security-policy` header with the script hashes. Add the report
- * endpoint and, while CSP_MODE is 'report-only', send the policy as
- * Content-Security-Policy-Report-Only instead (docs/CSP.md).
+ * public/_headers never reaches Worker (SSR) responses, so this middleware
+ * gives them the same security headers as the `/*` rule, from the same
+ * source (src/lib/security-headers.mjs). Prerendered pages get theirs from
+ * dist/client/_headers (scripts/security-headers.js, scripts/csp-static-headers.js).
  *
- * public/_headers does not reach Worker responses, so this header is the only
- * CSP on SSR pages. Prerendered pages are handled by scripts/csp-static-headers.js.
+ * CSP: on SSR pages Astro's security.csp sends a `content-security-policy`
+ * header with only script-src (hashes) and style-src. Mirroring _headers:
+ *  - CSP_MODE 'report-only': Astro's policy goes out as
+ *    Content-Security-Policy-Report-Only (+ report-uri), and the site CSP
+ *    (script-src with 'unsafe-inline') is the enforcing one.
+ *  - CSP_MODE 'enforce': the other site directives (frame-ancestors, img-src,
+ *    ...) are merged into Astro's header, so there is one script-src.
+ * Responses without an Astro CSP (API routes, redirects) get the site CSP.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();
   if (context.isPrerendered) return response;
 
-  const policy = response.headers.get('content-security-policy');
-  if (!policy) return response;
+  const headers: Record<string, string> = { ...SECURITY_HEADERS };
+  const astroPolicy = response.headers.get('content-security-policy')?.trim().replace(/;$/, '');
+  if (astroPolicy) {
+    const scriptPolicy = `${astroPolicy}; report-uri ${CSP_REPORT_PATH}`;
+    if (CSP_MODE === 'enforce') {
+      headers['Content-Security-Policy'] = mergeIntoPolicy(scriptPolicy);
+    } else {
+      headers['Content-Security-Policy-Report-Only'] = scriptPolicy;
+    }
+  }
 
-  const name = CSP_MODE === 'enforce' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only';
-  const value = `${policy.trim().replace(/;$/, '')}; report-uri ${CSP_REPORT_PATH}`;
+  const apply = (target: Response) => {
+    for (const [name, value] of Object.entries(headers)) target.headers.set(name, value);
+    return target;
+  };
   try {
-    response.headers.delete('content-security-policy');
-    response.headers.set(name, value);
-    return response;
+    return apply(response);
   } catch {
     // Immutable headers (a fetched or redirect Response): copy it first.
-    const copy = new Response(response.body, response);
-    copy.headers.delete('content-security-policy');
-    copy.headers.set(name, value);
-    return copy;
+    return apply(new Response(response.body, response));
   }
 });
