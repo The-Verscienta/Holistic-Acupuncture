@@ -1,4 +1,7 @@
 ---
+// Hashed for the CSP in astro.config.mjs (see src/scripts/inline/).
+import textareaCounter from '../scripts/inline/textarea-counter.js?raw';
+
 export interface Props {
   id: string;
   name: string;
@@ -82,17 +85,5 @@ const baseInputStyles = `w-full px-4 py-3 rounded-[var(--radius-md)] border bg-w
 </div>
 
 {maxLength && (
-  <script define:vars={{ id, maxLength }}>
-    const textarea = document.getElementById(id);
-    const counter = document.getElementById(`${id}-count`);
-
-    if (textarea && counter) {
-      const updateCount = () => {
-        counter.textContent = textarea.value.length;
-      };
-
-      textarea.addEventListener('input', updateCount);
-      updateCount();
-    }
-  </script>
+  <script is:inline data-id={id} set:html={textareaCounter}></script>
 )}

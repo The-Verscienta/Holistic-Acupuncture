@@ -11,6 +11,8 @@ import {
   HOURS,
   REVIEW_STATS,
 } from '../lib/config';
+// Hashed for the CSP in astro.config.mjs (see src/scripts/inline/).
+import mobileCallBar from '../scripts/inline/mobile-call-bar.js?raw';
 
 // Call-focused landing page: no site nav, no search, no cookie banner —
 // just the offer and the phone number. Kept intentionally lightweight.
@@ -367,19 +369,6 @@ const phoneIconPath = 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 
       </a>
     </div>
 
-    <script is:inline>
-      (function () {
-        var bar = document.getElementById('mobile-call-bar');
-        if (!bar) return;
-        var shown = false;
-        window.addEventListener('scroll', function () {
-          if (window.scrollY > 300 && !shown) {
-            shown = true;
-            bar.classList.remove('translate-y-full');
-            bar.removeAttribute('inert');
-          }
-        }, { passive: true });
-      })();
-    </script>
+    <script is:inline set:html={mobileCallBar}></script>
   </body>
 </html>

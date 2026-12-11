@@ -3,6 +3,23 @@ import { defineConfig, envField, fontProviders, memoryCache } from 'astro/config
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import cloudflare from '@astrojs/cloudflare';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { SCRIPT_SOURCES, EDGE_SCRIPT_HASHES } from './src/lib/csp.mjs';
+
+// CSP hashes for the is:inline scripts. Components render these files verbatim
+// (`import x from '…?raw'` + `<script is:inline set:html={x}>`), so the hash of
+// the file is the hash of the script in the page.
+/** @returns {`sha256-${string}`[]} */
+function inlineScriptHashes() {
+  const dir = new URL('./src/scripts/inline/', import.meta.url);
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => {
+      const digest = createHash('sha256').update(readFileSync(new URL(name, dir))).digest('base64');
+      return /** @type {const} */ (`sha256-${digest}`);
+    });
+}
 
 // https://astro.build/config
 export default defineConfig({
@@ -125,4 +142,20 @@ export default defineConfig({
   },
   // Compress HTML output
   compressHTML: true,
+  // Hash-based script CSP (issue #56, docs/CSP.md). Astro hashes the scripts
+  // it bundles; inlineScriptHashes() adds the is:inline ones. Prerendered
+  // pages get a <meta> that scripts/csp-static-headers.js moves into _headers;
+  // SSR pages get a header that src/middleware.ts adjusts. Styles keep
+  // 'unsafe-inline' (no style hashes): Kiln post HTML uses style attributes.
+  security: {
+    csp: {
+      scriptDirective: {
+        resources: SCRIPT_SOURCES,
+        hashes: [...inlineScriptHashes(), ...EDGE_SCRIPT_HASHES],
+      },
+      styleDirective: {
+        resources: ["'self'", "'unsafe-inline'"],
+      },
+    },
+  },
 });
