@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "prebuild": "node scripts/convert-logo-to-webp.js && node scripts/generate-condition-redirects.js && node scripts/generate-blog-redirect-pages.js && node scripts/generate-missing-redirects.js",
     "build": "astro build",
-    "postbuild": "node scripts/build-search-index.js && node scripts/finalize-redirects.js",
+    "postbuild": "node scripts/build-search-index.js && node scripts/finalize-redirects.js && node scripts/csp-static-headers.js",
     "check": "astro check",
     "lint": "astro check",
     "test:booking": "node --test scripts/test-booking.js",
