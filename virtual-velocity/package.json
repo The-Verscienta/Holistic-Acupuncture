@@ -33,7 +33,7 @@
     "pagefind": "1.4.0",
     "sharp": "^0.34.5",
     "typescript": "^5.9.3",
-    "wrangler": "^4.163.0"
+    "wrangler": "^4.173.1"
   },
   "engines": {
     "node": ">=22.12.0"
