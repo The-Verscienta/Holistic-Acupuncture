@@ -22,10 +22,14 @@
 # (same hexpm/elixir tag pieces).
 ARG ELIXIR_VERSION=1.20.4
 ARG OTP_VERSION=29.1.1
-ARG DEBIAN_VERSION=bookworm-20261005-slim
+# Builder on trixie, the runner's suite, since kiln_cms v1.16.0 (#3817): OTP's
+# crypto NIF decides at compile time what it supports, and built against
+# bookworm's OpenSSL 3.0 it offers no post-quantum key exchange even on the
+# trixie runner. The runner stage asserts this below.
+ARG DEBIAN_VERSION=trixie-20261005-slim
 # Node builds the assets. Since kiln_cms v1.2.0 upstream copies the binary from
-# the official node image instead of Debian's `apt install nodejs` (Node 18 on
-# bookworm); the `node` stage's codename must match the builder's (bookworm).
+# the official node image instead of Debian's `apt install nodejs`; the `node`
+# stage's codename must match the builder's (trixie).
 ARG NODE_VERSION=22.23.5
 # The dated tag is only the base; the runner's `apt-get upgrade` below is what
 # keeps shipped packages current (kiln_cms v1.6, see upstream/Dockerfile).
@@ -34,7 +38,7 @@ ARG RUNNER_DEBIAN_VERSION=trixie-20261020-slim
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="debian:${RUNNER_DEBIAN_VERSION}"
 
-FROM node:${NODE_VERSION}-bookworm-slim AS node
+FROM node:${NODE_VERSION}-trixie-slim AS node
 
 # ---- rclone: the in-app backup's off-site copy (kiln_cms v1.9, #2482) ----
 # Mirrors upstream/Dockerfile's `rclone` stage exactly: upstream's release zip,
@@ -123,6 +127,14 @@ COPY upstream/sdk/kiln_plugin sdk/kiln_plugin
 RUN mix deps.get --only $MIX_ENV
 
 COPY upstream/config/config.exs upstream/config/${MIX_ENV}.exs config/
+
+# The retry wrapper's knobs as build args (upstream v1.16.0, #2805):
+#   --build-arg KILN_FETCH_ATTEMPTS=3   attempts in all (default 5)
+#   --build-arg KILN_FETCH_BACKOFF=10   first wait in seconds, doubling (default 15)
+# Unset by default so the script's own defaults apply. Declared after
+# everything that doesn't run the wrapper, so changing them rebuilds less.
+ARG KILN_FETCH_ATTEMPTS
+ARG KILN_FETCH_BACKOFF
 # Same split as upstream/Dockerfile: when the ML/Nx stack is in the tree it
 # compiles in its own BEAM (freed on exit) before the rest, capping peak build
 # RAM. See that file for the full rationale — nothing here changes it, so keep
@@ -282,6 +294,31 @@ ENV MIX_ENV="prod"
 ENV BUMBLEBEE_CACHE_DIR=/app/.cache/bumblebee
 
 COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/kiln_cms ./
+
+# Assert the shipped release offers post-quantum key exchange (upstream
+# v1.16.0, #3817): ML-KEM in `:crypto`, hybrid `x25519mlkem768` among `:ssl`'s
+# default groups and `mlkem768x25519-sha256` among `:ssh`'s default key
+# exchanges, run with the release's own ERTS against this stage's libssl.
+# Mirrors upstream/Dockerfile exactly; a harmless `ESOCK WARNING` about
+# `libsctp.so.1` may be logged.
+RUN set -eu; \
+  boot="$(ls /app/releases/*/start_clean.boot)"; \
+  /app/erts-*/bin/erl -noshell -boot "${boot%.boot}" -boot_var RELEASE_LIB /app/lib \
+    -pa /app/lib/*/ebin -eval ' \
+      Kems = proplists:get_value(kems, crypto:supports(), []), \
+      Tls = lists:member(x25519mlkem768, ssl:groups(default)), \
+      Ssh = lists:member('"'"'mlkem768x25519-sha256'"'"', \
+                         proplists:get_value(kex, ssh:default_algorithms(), [])), \
+      [{_, _, OpenSSL} | _] = crypto:info_lib(), \
+      case {lists:member(mlkem768, Kems), Tls, Ssh} of \
+        {true, true, true} -> \
+          io:format("post-quantum key exchange verified on ~s~n", [OpenSSL]), halt(0); \
+        Missing -> \
+          io:format(standard_error, \
+            "post-quantum key exchange missing on ~s: {ml_kem, hybrid_tls, hybrid_ssh} = ~p~n", \
+            [OpenSSL, Missing]), \
+          halt(1) \
+      end.'
 
 # Build stamp — what Kiln.Version and the admin /editor/system page report
 # about the running image. Both optional. The SHA is THIS repo's (the
