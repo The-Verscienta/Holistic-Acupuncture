@@ -113,7 +113,7 @@ jobs:
             exit 0
           fi
           response=$(curl -s -o /tmp/coolify_out.txt -w "%{http_code}" \
-            -X GET "${WEBHOOK_URL}" \
+            -X POST "${WEBHOOK_URL}" \
             -H "Authorization: Bearer ${COOLIFY_TOKEN}" \
             -H "Content-Type: application/json")
           cat /tmp/coolify_out.txt
