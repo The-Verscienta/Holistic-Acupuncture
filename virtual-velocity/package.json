@@ -20,10 +20,10 @@
     "cloudflare:images-ttl": "node scripts/set-cloudflare-images-browser-ttl.js"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "~14.4.8",
-    "@astrojs/sitemap": "^3.7.5",
+    "@astrojs/cloudflare": "~14.4.11",
+    "@astrojs/sitemap": "^3.7.8",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "~7.4.12",
+    "astro": "~7.5.2",
     "dotenv": "^16.4.7",
     "resend": "^6.44.0",
     "tailwindcss": "^4.3.5"
