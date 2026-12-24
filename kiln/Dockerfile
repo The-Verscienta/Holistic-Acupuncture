@@ -298,7 +298,8 @@ COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/kiln_cms ./
 # Assert the shipped release offers post-quantum key exchange (upstream
 # v1.16.0, #3817): ML-KEM in `:crypto`, hybrid `x25519mlkem768` among `:ssl`'s
 # default groups and `mlkem768x25519-sha256` among `:ssh`'s default key
-# exchanges, run with the release's own ERTS against this stage's libssl.
+# exchanges. And ML-DSA-65 in `:crypto` (v1.18.1, #4002). Run with the release's
+# own ERTS against this stage's libssl.
 # Mirrors upstream/Dockerfile exactly; a harmless `ESOCK WARNING` about
 # `libsctp.so.1` may be logged.
 RUN set -eu; \
@@ -309,13 +310,17 @@ RUN set -eu; \
       Tls = lists:member(x25519mlkem768, ssl:groups(default)), \
       Ssh = lists:member('"'"'mlkem768x25519-sha256'"'"', \
                          proplists:get_value(kex, ssh:default_algorithms(), [])), \
+      Dsa = lists:member(mldsa65, proplists:get_value(public_keys, crypto:supports(), [])), \
       [{_, _, OpenSSL} | _] = crypto:info_lib(), \
-      case {lists:member(mlkem768, Kems), Tls, Ssh} of \
-        {true, true, true} -> \
-          io:format("post-quantum key exchange verified on ~s~n", [OpenSSL]), halt(0); \
+      case {lists:member(mlkem768, Kems), Tls, Ssh, Dsa} of \
+        {true, true, true, true} -> \
+          io:format("post-quantum key exchange verified on ~s; ML-DSA-65 available~n", \
+            [OpenSSL]), \
+          halt(0); \
         Missing -> \
           io:format(standard_error, \
-            "post-quantum key exchange missing on ~s: {ml_kem, hybrid_tls, hybrid_ssh} = ~p~n", \
+            "post-quantum support missing on ~s: " \
+            "{ml_kem, hybrid_tls, hybrid_ssh, ml_dsa_65} = ~p~n", \
             [OpenSSL, Missing]), \
           halt(1) \
       end.'
