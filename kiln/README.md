@@ -109,9 +109,9 @@ Imports new [RankScore](https://rankscore.co) articles as posts, checking every
 behaves and every setting. It does nothing until `RANKSCORE_API_KEY` is set.
 
 `projects/rankscore/` is an unmodified copy of `projects/rankscore/` in
-kiln_cms at `79dd9ed97` (kiln_cms#3536, kiln_cms#3540), without `project.exs`
+kiln_cms v1.19.0 (first added from kiln_cms#3536 and kiln_cms#3540), without `project.exs`
 and with its `priv/` merged into ours. It matches the copy in the pinned
-v1.18.1 exactly. Because it's a copy, moving the pin doesn't update it: see
+v1.19.0 exactly. Because it's a copy, moving the pin doesn't update it: see
 [Bumping the pinned upstream](#bumping-the-pinned-upstream).
 
 **To turn it on**, once an image that includes it is deployed:
@@ -205,7 +205,7 @@ the pinned upstream.
 
 Assemble a working tree that mimics what the Dockerfile builds (upstream +
 overlay), then run kiln's usual mix workflow. Needs **Elixir 1.20 / OTP 29**
-(upstream pins 1.20.4 / OTP 29.1.1 in `upstream/.tool-versions` and declares
+(upstream pins 1.20.5 / OTP 29.2.1 in `upstream/.tool-versions` and declares
 `elixir: "~> 1.20"`), so an older toolchain stops at `mix deps.get`:
 
 ```bash

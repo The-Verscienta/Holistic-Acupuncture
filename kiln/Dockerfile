@@ -20,20 +20,20 @@
 # the arg produces a lean image that boots with semantic search inert. Diff against `upstream/Dockerfile`
 # when bumping the pinned ref; these ARGs are expected to match it exactly
 # (same hexpm/elixir tag pieces).
-ARG ELIXIR_VERSION=1.20.4
-ARG OTP_VERSION=29.1.1
+ARG ELIXIR_VERSION=1.20.5
+ARG OTP_VERSION=29.2.1
 # Builder on trixie, the runner's suite, since kiln_cms v1.16.0 (#3817): OTP's
 # crypto NIF decides at compile time what it supports, and built against
 # bookworm's OpenSSL 3.0 it offers no post-quantum key exchange even on the
 # trixie runner. The runner stage asserts this below.
-ARG DEBIAN_VERSION=trixie-20261005-slim
+ARG DEBIAN_VERSION=trixie-20261218-slim
 # Node builds the assets. Since kiln_cms v1.2.0 upstream copies the binary from
 # the official node image instead of Debian's `apt install nodejs`; the `node`
 # stage's codename must match the builder's (trixie).
 ARG NODE_VERSION=22.23.5
 # The dated tag is only the base; the runner's `apt-get upgrade` below is what
 # keeps shipped packages current (kiln_cms v1.6, see upstream/Dockerfile).
-ARG RUNNER_DEBIAN_VERSION=trixie-20261020-slim
+ARG RUNNER_DEBIAN_VERSION=trixie-20261218-slim
 
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="debian:${RUNNER_DEBIAN_VERSION}"
@@ -124,7 +124,19 @@ COPY config/project_deps.exs config/project.loc[k] config/
 # The plugin SDK is a `path:` dependency of the core (#1909), so deps.get
 # needs its source (upstream's Dockerfile copies just the package too).
 COPY upstream/sdk/kiln_plugin sdk/kiln_plugin
-RUN mix deps.get --only $MIX_ENV
+# `--check-locked`: the image is built from the lock it was given, never from
+# versions resolved during the build (#3910). An overlay that lists its own
+# dependencies but ships no lock for them has none to hold to: mix.exs seeds
+# `config/project.lock` from `mix.lock` as it loads, and this step adds the
+# overlay's entries. So that one case resolves, as it always has. Commit
+# `config/project.lock` to pin it. The test runs before `mix` does, because
+# loading mix.exs is what creates the file.
+RUN if [ -f config/project_deps.exs ] && [ ! -f config/project.lock ]; then \
+  echo "config/project.lock is missing: resolving the overlay's dependencies now"; \
+  mix deps.get --only $MIX_ENV; \
+  else \
+  mix deps.get --only $MIX_ENV --check-locked; \
+  fi
 
 COPY upstream/config/config.exs upstream/config/${MIX_ENV}.exs config/
 
@@ -324,6 +336,26 @@ RUN set -eu; \
             [OpenSSL, Missing]), \
           halt(1) \
       end.'
+
+# Assert the upgrade policy's command runs in this release with nothing: no
+# environment, so no DATABASE_URL, SECRET_KEY_BASE or TOKEN_SIGNING_SECRET
+# (ADR 0121). An updater runs `bin/upgrade-policy` from the image a site
+# already runs, with no network and none of the site's secrets, and the
+# release that ships it is the oldest one an updater can start from. So a
+# command that only works beside a configured node must fail the build, not
+# the first upgrade. The input ships with the release
+# (`rel/overlays/share/upgrade-policy/selftest.json`): a button press between
+# two versions of a repository that does not exist, to which the answer is
+# `apply` and exit 0. Its certificates are signed by a throwaway key; the
+# policy reads claims and verifies no signature, which is the updater's job.
+# The answer must also be the whole of standard output, one JSON object: the
+# `ESOCK WARNING` the step above prints there goes to standard error here.
+RUN set -eu; \
+  answer="$(env -i /app/bin/upgrade-policy decide < /app/share/upgrade-policy/selftest.json)"; \
+  case "$answer" in \
+    '{'*'"decision":"apply"'*'}') echo "upgrade policy command verified: $answer" ;; \
+    *) echo "bin/upgrade-policy did not apply its self-test input: $answer" >&2; exit 1 ;; \
+  esac
 
 # Build stamp — what Kiln.Version and the admin /editor/system page report
 # about the running image. Both optional. The SHA is THIS repo's (the
